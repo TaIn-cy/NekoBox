@@ -21,6 +21,39 @@ def load(path):
                 d[el.get("name")] = ("".join(el.itertext()), os.path.basename(f), el.get("translatable"))
     return d
 
+PREF = ["nemotron", "intellect", "deepseek", "qwen", "glm", "gemma", "llama", "mistral"]
+
+def discover_models(base, key, spec):
+    """spec: comma list, or 'auto' to fetch /models and pick free text models."""
+    if spec and spec != "auto":
+        return [m.strip() for m in spec.split(",") if m.strip()]
+    try:
+        req = urllib.request.Request(f"{base}/models",
+                                     headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = json.load(r).get("data", [])
+    except Exception as e:
+        print(f"model discovery failed for {base}: {e}")
+        return []
+    def is_text(m):
+        out = m.get("output") or (m.get("architecture") or {}).get("output_modalities") or ["text"]
+        return "text" in out
+    def is_free(m):
+        if m.get("free") or m["id"].endswith(":free"):
+            return True
+        p = m.get("pricing") or {}
+        try:
+            return float(p.get("prompt", 1)) == 0 and float(p.get("completion", 1)) == 0
+        except (TypeError, ValueError):
+            return False
+    cands = [m for m in data if is_text(m) and is_free(m)] or [m for m in data if is_text(m)]
+    def rank(m):
+        i = m["id"].lower()
+        pref = next((n for n, w in enumerate(PREF) if w in i), len(PREF))
+        return (pref, -(m.get("context_length") or 0))
+    return [m["id"] for m in sorted(cands, key=rank)[:8]]
+
+
 def main():
     en = load(f"{RES}/values")
     zh = load(f"{RES}/values-zh-rCN")
@@ -29,13 +62,21 @@ def main():
     print(f"MISSING={len(missing)}")
     if not missing:
         print("TRANSLATED=0"); return 0
-    key = os.environ.get("LLM_API_KEY", "").strip()
-    if not key:
-        print("No LLM_API_KEY secret set; skipping translation.")
+    providers = []
+    for prefix in ("LLM", "LLM2"):
+        pkey = os.environ.get(f"{prefix}_API_KEY", "").strip()
+        if not pkey:
+            continue
+        pbase = (os.environ.get(f"{prefix}_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+        spec = (os.environ.get(f"{prefix}_MODELS") or os.environ.get(f"{prefix}_MODEL")
+                or "auto").strip()
+        providers.append((pbase, pkey, spec))
+    if not providers:
+        print("No LLM API key set; skipping translation.")
         print("TRANSLATED=0"); return 2
-    base = (os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
-    models = [m.strip() for m in (os.environ.get("LLM_MODELS") or os.environ.get("LLM_MODEL")
-              or "gpt-4o-mini").split(",") if m.strip()]
+    providers = [(b, k, discover_models(b, k, spec)) for b, k, spec in providers]
+    for b, _, ms in providers:
+        print(f"provider {b}: {len(ms)} models: {', '.join(ms[:8])}")
     items = sorted(missing.items())
     trans = {}
     for i in range(0, len(items), 60):
@@ -53,30 +94,33 @@ def main():
         for attempt in range(3):  # free models rate-limit (429): back off, retry whole chain
             if attempt:
                 time.sleep(20 * attempt)
-            for model in models:  # fallback: each model until one returns valid JSON
-                try:
-                    body = {"model": model, "temperature": 0.2,
-                            "messages": [{"role": "user", "content": prompt}]}
-                    if "openrouter.ai" in base and len(models) > 1:
-                        body["models"] = models[:3]  # OpenRouter native fallback routing
-                    req = urllib.request.Request(
-                        f"{base}/chat/completions",
-                        data=json.dumps(body).encode(),
-                        headers={"Authorization": f"Bearer {key}",
-                                 "Content-Type": "application/json"})
-                    with urllib.request.urlopen(req, timeout=300) as r:
-                        content = json.load(r)["choices"][0]["message"]["content"]
-                    content = re.sub(r"^```(?:json)?|```$", "", content.strip(),
-                                     flags=re.M).strip()
-                    got = json.loads(content)
-                    print(f"batch translated via {model}")
-                    break
-                except Exception as e:
-                    detail = ""
-                    if hasattr(e, "read"):
-                        try: detail = e.read().decode()[:300]
-                        except Exception: pass
-                    print(f"model {model} failed ({e}) {detail}; trying next")
+            for base, key, models in providers:
+             for model in models:  # fallback: each model until one returns valid JSON
+                 try:
+                     body = {"model": model, "temperature": 0.2,
+                             "messages": [{"role": "user", "content": prompt}]}
+                     if "openrouter.ai" in base and len(models) > 1:
+                         body["models"] = models[:3]  # OpenRouter native fallback routing
+                     req = urllib.request.Request(
+                         f"{base}/chat/completions",
+                         data=json.dumps(body).encode(),
+                         headers={"Authorization": f"Bearer {key}",
+                                  "Content-Type": "application/json"})
+                     with urllib.request.urlopen(req, timeout=300) as r:
+                         content = json.load(r)["choices"][0]["message"]["content"]
+                     content = re.sub(r"^```(?:json)?|```$", "", content.strip(),
+                                      flags=re.M).strip()
+                     got = json.loads(content)
+                     print(f"batch translated via {model}")
+                     break
+                 except Exception as e:
+                     detail = ""
+                     if hasattr(e, "read"):
+                         try: detail = e.read().decode()[:300]
+                         except Exception: pass
+                     print(f"model {model} failed ({e}) {detail}; trying next")
+             if got is not None:
+                 break
             if got is not None:
                 break
         if got is None:

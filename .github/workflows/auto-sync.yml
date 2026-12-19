@@ -53,6 +53,9 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODELS: ${{ vars.LLM_MODELS }}
+          LLM2_API_KEY: ${{ secrets.LLM2_API_KEY }}
+          LLM2_BASE_URL: ${{ vars.LLM2_BASE_URL }}
+          LLM2_MODELS: ${{ vars.LLM2_MODELS }}
         run: |
           set +e
           OUT=$(python3 scripts/translate_missing.py)
