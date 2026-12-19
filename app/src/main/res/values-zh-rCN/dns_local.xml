@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dns_preset_unfiltered">不过滤</string>
+    <string name="dns_preset_malware">恶意软件防护</string>
+    <string name="dns_preset_ads">广告与跟踪</string>
+    <string name="dns_preset_social">社交</string>
+    <string name="dns_preset_family">家庭友好</string>
+    <string name="dns_preset_advanced">高级</string>
+    <string name="dns_preset_plain">无内容过滤</string>
+    <string name="dns_preset_threats">屏蔽恶意网站和钓鱼网站</string>
+    <string name="dns_preset_ads_hint">屏蔽广告、跟踪器和恶意软件</string>
+    <string name="dns_preset_social_hint">屏蔽热门社交网络</string>
+    <string name="dns_preset_family_hint">拦截成人内容、广告、跟踪器、恶意软件、酒精和毒品相关内容</string>
+    <string name="dns_preset_advanced_hint">为某些受限域名提供替代应答</string>
+    <string name="dns_preset_oisd">广告与威胁，误伤网站更少</string>
+    <string name="dns_preset_oisd_basic">较小的列表，侧重应用内和网页广告</string>
+    <string name="dns_preset_unified">合并用于拦截广告软件和恶意软件的 hosts 列表</string>
+    <string name="dns_preset_light">轻量拦截，兼容性更好</string>
+    <string name="dns_preset_strict">严格过滤。部分应用可能无法正常工作。</string>
+    <string name="dns_preset_normal">适合日常使用的均衡屏蔽</string>
+    <string name="dns_preset_pro">更全面的广告与跟踪器拦截</string>
+    <string name="dns_preset_ultimate">最激进。部分网站可能会无法使用。</string>
+    <string name="dns_preset_adguard">AdGuard 的广告与跟踪器 DNS 列表</string>
+    <string name="dns_mode_profile">所选配置</string>
+    <string name="dns_mode_profile_hint">使用现有的 VPN 或代理。可在下方添加本机 DNS 过滤。</string>
+    <string name="dns_mode_only">仅 DNS</string>
+    <string name="dns_mode_only_hint">过滤系统 DNS。其他流量保持走你的网络。</string>
+    <string name="dns_mode_full">完整本地隧道</string>
+    <string name="dns_mode_full_hint">在本地处理 IPv4 和 IPv6，并拦截 53 端口的 DNS。更耗电。</string>
+    <string name="dns_mode_stop_first">请先停止连接再切换模式。</string>
+    <string name="dns_mode_resolver_required">请先在独立 DNS 中选择一个加密解析器。</string>
+    <string name="dns_mode_unprotected">仅 DNS。你的 IP 可见，VPN 断网保护不适用。</string>
+    <string name="dns_mode_use_full">使用完整本地模式</string>
+    <string name="dns_mode_use_only">仅使用 DNS</string>
+    <string name="dns_mode_direct_warning">本地模式占用 Android 的 VPN 通道，但没有远程服务器。流量直连互联网，你的 IP 可见。配置路由、分应用代理和网络自动化均不适用。</string>
+    <string name="dns_mode_needs_vpn">使用本地模式前，请先在“设置 &gt; 连接 &gt; 服务模式”中选择 VPN。</string>
+    <string name="dns_mode_lockdown">Android 屏蔽了非 VPN 流量，或其保护状态未知。请改用完整本地隧道。</string>
+    <string name="dns_mode_kill_switch">你的 Kill Switch 已开启。只有完整的本地隧道才能在启动或重连时阻止其他流量。</string>
+    <string name="dns_mode_exception">高级：仅使用 DNS，不启用完整流量保护</string>
+    <string name="dns_mode_return">在 DNS 中切换到“所选配置”以使用服务器。</string>
+    <string name="dns_mode_replace_vpn">启动本地过滤可能会断开另一个 VPN。是否在没有远程服务器的情况下继续？</string>
+    <string name="dns_mode_service_locked">更改服务模式前，请先在 DNS 中选择“所选配置”。</string>
+    <string name="dns_download_connect">下载列表前，请先连接 VPN 或本地 DNS。</string>
+    <string name="dns_mode_choose">选择解析器</string>
+    <string name="dns_private_notice">Android 私人 DNS 已启用。加密查询可能绕过本地过滤。</string>
+    <string name="dns_mode_protection_locked">启用 Kill Switch 前，请先从“仅 DNS”切换到“完整本地隧道”或“所选配置”。</string>
+</resources>

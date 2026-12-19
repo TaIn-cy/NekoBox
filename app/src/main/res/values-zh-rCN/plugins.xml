@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_contract_required">请安装为此版本 NekoBox 构建的插件。不支持使用旧接口的插件。</string>
+</resources>

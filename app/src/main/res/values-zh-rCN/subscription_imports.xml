@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subscription_format">订阅格式</string>
+    <string name="subscription_format_default">NekoBox 默认（优先 Clash/Mihomo）</string>
+    <string name="subscription_format_auto">自动：找到可用的格式并保留</string>
+    <string name="subscription_format_links">分享链接 / Base64</string>
+    <string name="subscription_format_singbox">sing-box 出站</string>
+    <string name="subscription_format_summary">服务商根据 User-Agent 选择格式。自动模式会持续请求当前配置来源的格式，仅在其失效时尝试其他格式。没有配置的订阅会先对同一链接按每种格式各请求一次，最多三次，并保留本应用可导入配置最多的格式。其他格式或 User-Agent 不匹配的已存配置仅在你同意后才会被替换。自定义 User-Agent 会取代格式请求，服务商可能会忽略它们。DNS 设置和代理组不会被导入。服务商的路由规则会成为一个路由配置，在你切换到它之前保持关闭。</string>
+    <string name="subscription_import_failed">已导入的配置文件：%1$d。无法导入的条目：%2$d（%3$s）。</string>
+    <string name="subscription_import_reasons">原因：%s。</string>
+    <string name="subscription_import_unknown_entry">无法识别</string>
+    <string name="subscription_import_dropped">本应用未使用：%s。</string>
+    <string name="subscription_kept_referenced">尽管服务商不再列出，但因被选中或被规则、链路或分组使用而保留的配置：%d。</string>
+    <string name="subscription_kept_partial">尽管服务商不再列出这些配置，但因部分条目无法导入而保留：%d。</string>
+    <string name="subscription_served_by_backup">主链接失败；此次更新来自备用链接。</string>
+    <string name="subscription_routing_off_ignored">服务商要求关闭路由。路由未更改。</string>
+    <string name="subscription_routing_rejected">服务商发送了无法读取的路由配置。</string>
+    <string name="subscription_routing_rules_not_imported">订阅中的路由规则未导入：%s。</string>
+    <string name="subscription_representation_raw">sing-box 出站</string>
+    <string name="subscription_representation_native">分享链接或 Clash/Mihomo 节点</string>
+    <string name="subscription_representation_question">服务商现在将配置描述为 %2$s（受影响：%1$d）。应用此更新会删除它们并添加新配置：其流量历史和自定义设置不会保留。已被选中或被规则、链或分组使用的配置会保留。要应用更新吗？</string>
+    <string name="subscription_representation_kept">服务商现在将配置描述为 %2$s（受影响：%1$d）。当前配置已保留；请手动更新此分组以选择是否替换它们。</string>
+    <string name="subscription_request_changed_question">此次更新的请求方式与已存储的配置文件不同（格式、User-Agent 或来源不同）。与它的节点不匹配的已存储配置文件：%1$d。应用它会删除那些配置文件，并添加没有其流量历史和自定义设置的新配置文件。被选中或被规则、链或分组使用的配置文件会保留。应用此次更新吗？</string>
+    <string name="subscription_request_changed_kept">本次更新的请求方式与已存储的配置不同（格式、User-Agent 或来源不同）。与本次节点不匹配的已存储配置：%1$d。当前配置已保留；请手动更新此分组，以选择是否替换它们。</string>
+    <string name="subscription_peer_layout_question">此更新将 WireGuard 对端合并为更少的配置。应用它将删除不匹配的配置及其流量历史和自定义设置：%1$d。被选中的配置以及被规则、链路或分组使用的配置将保留。应用此更新？</string>
+    <string name="subscription_peer_layout_kept">此次更新将 WireGuard 对等端合并为更少的配置文件。保留的未匹配配置文件：%1$d。手动更新此分组以选择是否替换它们。</string>
+    <string name="subscription_no_compatible_format">订阅中没有兼容的配置。请请求分享链接、Clash/Mihomo 节点或 sing-box 出站。现有配置已保留。</string>
+    <string name="subscription_backup_links">备用链接</string>
+    <string name="subscription_backup_links_invalid">请输入最多 %d 个 https URL，每行一个。</string>
+    <string name="subscription_offered_link">服务商提出新链接</string>
+    <string name="subscription_offered_backup_link">提供方提议了一个备用链接</string>
+    <string name="subscription_offer_message">使用 %1$s？更新会将此订阅的凭据，以及（如已启用）设备 ID 发送到 %2$s。保存分组后生效。</string>
+    <string name="subscription_offer_accept">使用链接</string>
+    <string name="routing_profile_not_applied">路由配置 \"%1$s\" 导入时未包含：%2$s。DNS 和其他设置保持不变，该配置未被激活。</string>
+</resources>

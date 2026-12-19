@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_proxies">代理</string>
+    <string name="proxies_empty">你的代理会显示在这里。</string>
+    <string name="proxies_paste">粘贴代理</string>
+    <string name="proxies_paste_formats">每行一个代理：host:port:user:password、user:password@host:port、host:port，或 socks5://、http:// 链接。</string>
+    <string name="proxies_paste_field">代理</string>
+    <string name="proxies_plain_kind">非链接的行是</string>
+    <string name="proxies_list_name">列表名称</string>
+    <string name="proxies_default_list">我的代理</string>
+    <string name="proxies_new_socks">新建 SOCKS5 代理</string>
+    <string name="proxies_new_http">新建 HTTP 代理</string>
+    <string name="proxies_new_list">新列表</string>
+    <string name="proxies_check">检查代理</string>
+    <string name="proxies_rename_list">重命名列表</string>
+    <string name="proxies_delete_list">删除列表</string>
+    <string name="proxies_mullvad">Mullvad 代理…</string>
+    <string name="proxies_mullvad_title">Mullvad 代理</string>
+    <string name="proxies_mullvad_all">所有国家/地区</string>
+    <string name="proxies_mullvad_loading">正在获取 Mullvad 的服务器列表…</string>
+    <string name="proxies_answered">%1$d / %2$d</string>
+    <string name="proxies_answered_spoken">%2$d 个中有 %1$d 个已应答</string>
+    <string name="proxies_fastest_spoken">最快 %d ms</string>
+    <string name="proxies_holds_selected">包含所选代理</string>
+    <string name="proxies_mullvad_tunnel">它们仅在 Mullvad 的 WireGuard 隧道内有效</string>
+    <string name="proxies_connect_through">通过…连接</string>
+    <string name="proxies_connect_directly">直接连接</string>
+    <string name="proxies_now_through">%1$s 现在通过 %2$s 连接</string>
+    <string name="proxies_now_direct">%s 现在直连</string>
+    <string name="proxies_through_own_list">列表不能通过其自身的代理连接</string>
+    <string name="proxies_connect">连接</string>
+    <string name="proxies_use_as_exit">用作分组出口…</string>
+    <string name="proxies_exit_title">经 %s 离开的分组</string>
+    <string name="proxies_exit_now">当前流量经此出口。点按可停止。</string>
+    <string name="proxies_exit_set">%1$s 中的服务器现在通过 %2$s 出口</string>
+    <string name="proxies_exit_cleared">%s 中的服务器现在直连出口</string>
+    <string name="proxies_exit">出口 %s</string>
+</resources>

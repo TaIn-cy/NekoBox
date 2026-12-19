@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_enable_confirmation">启动 VPN 或代理连接？</string>
+    <string name="shortcut_disable_confirmation">要停止 VPN 或代理连接吗？</string>
+    <string name="shortcut_toggle_confirmation">允许此快捷方式启动、停止或切换 VPN 或代理连接吗？</string>
+</resources>

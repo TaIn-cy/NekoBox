@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_editor_sentence">%2$s 上的 %1$s 服务器</string>
+    <string name="profile_editor_port_invalid">请输入 1 到 65535 之间的端口</string>
+    <string name="profile_editor_number_invalid">请输入整数</string>
+    <string name="profile_editor_not_kept">应用关闭期间未保留，请重新输入</string>
+    <string name="profile_editor_conflict">此配置已在其他地方被修改。请关闭后重新打开再编辑</string>
+    <string name="profile_editor_custom_not_kept">%s 在应用关闭期间未被保留。请从菜单重新设置</string>
+    <string name="profile_editor_replaced">此配置在此期间已被另一个配置替换</string>
+    <string name="chain_hop_replace">替换</string>
+    <string name="chain_hop_remove">从链式代理中移除</string>
+    <string name="chain_hops">跳数</string>
+    <string name="tailscale_amnezia_wg_unreadable">这些 AmneziaWG 设置无法解析为 tailscale awg get 输出的 JSON</string>
+</resources>

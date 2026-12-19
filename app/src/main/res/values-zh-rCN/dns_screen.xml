@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dns_screen_mode">DNS 模式</string>
+    <string name="dns_screen_mode_options">配置、仅 DNS 或完整本地隧道</string>
+    <string name="dns_screen_filter">DNS 过滤</string>
+    <string name="dns_screen_filter_options">屏蔽广告，管理列表、个人规则、按应用规则、豁免、CNAME 和覆盖范围</string>
+    <string name="dns_screen_history">DNS 活动与历史记录</string>
+    <string name="dns_screen_history_options">查询计数和本地日志</string>
+    <string name="dns_screen_resolvers">解析器</string>
+    <string name="dns_screen_standalone">独立 DNS</string>
+    <string name="dns_screen_standalone_hint">为两种本地模式提供加密 DNS，不使用代理。</string>
+    <string name="dns_screen_remote_hint">配置文件默认值。查询通过所选代理发送。</string>
+    <string name="dns_screen_direct_hint">在代理之外查询配置，包括服务器名称。</string>
+    <string name="dns_screen_advanced">高级配置 DNS</string>
+    <string name="dns_screen_system">系统 DNS · 查询绕过代理。</string>
+    <string name="dns_screen_choose">选择解析器</string>
+    <string name="dns_screen_search">搜索解析器</string>
+    <string name="dns_screen_general">通用服务商</string>
+    <string name="dns_screen_control_d">Control D</string>
+    <string name="dns_screen_community">由 Control D 托管的社区列表</string>
+    <string name="dns_screen_no_results">没有匹配的提供商。请尝试输入名称或地址。</string>
+    <string name="dns_screen_custom">自定义解析器</string>
+    <string name="dns_screen_use_provider">使用 %1$s？</string>
+    <string name="dns_screen_use">使用</string>
+    <string name="dns_screen_hosted">解析器能看到发送给它的域名，并可能拦截它们。本地例外无法覆盖其过滤规则。未安装任何列表。</string>
+    <string name="dns_screen_connect_ip">连接到 %1$s</string>
+    <string name="dns_screen_first_only">仅更改第一个服务器，其余行保留不变。</string>
+    <string name="dns_screen_servers">DNS 服务器</string>
+    <string name="dns_screen_servers_hint">每行一个，使用第一个服务器。可用 https://、tls://、quic://、h3://、tcp://、udp://、host[:port] 或 local。TCP、UDP 和裸主机名不加密。local 使用代理之外的系统解析器。</string>
+    <string name="dns_screen_missing">请至少输入一个服务器。</string>
+    <string name="dns_screen_invalid_line">请检查第 %1$d 行的地址和端口。</string>
+    <string name="dns_screen_url">加密 DNS 地址</string>
+    <string name="dns_screen_url_hint">DNS over HTTPS 使用 https://，DNS over TLS 使用 tls://。</string>
+    <string name="dns_screen_bootstrap">Bootstrap IP</string>
+    <string name="dns_screen_bootstrap_hint">此解析器的一个 IPv4 或 IPv6 地址。请向服务商确认。</string>
+    <string name="dns_screen_invalid_endpoint">请检查加密地址和引导 IP。</string>
+</resources>

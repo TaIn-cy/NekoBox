@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gps_spoofing">GPS 位置模拟</string>
+    <string name="gps_spoofing_switch">模拟位置</string>
+    <string name="gps_spoofing_summary">连接期间，应用会看到出口的大致位置或你设置的坐标</string>
+    <string name="gps_spoofing_navigation_title">地图与导航</string>
+    <string name="gps_spoofing_navigation_notice">地图和导航也会获取模拟位置。导航前，请点按通知中的“关闭”。</string>
+    <string name="gps_spoofing_warning">地图、导航和其他所有应用都会获得模拟位置。Android 没有针对单个应用的例外。部分应用会检测或忽略模拟位置。导航前，请点按通知中的“关闭”。在通知中关闭或划掉通知会关闭此设置，直到你再次开启。此后，在设备获得新的真实定位之前，应用可能显示上次的模拟位置。\n\n选择其他模拟位置应用之前，请先关闭欺骗。更换模拟位置应用或强制停止（这也会移除通知）后，应用无法判断模拟位置是否仍是自己的，因此在移除前会询问：请再次选择本应用作为模拟位置应用，并点按这些设置中的“移除模拟位置”。\n\n未设置坐标时，应用会通过所选服务器向 %1$s 查询出口 IP 的大致位置。该服务会看到出口 IP。应用绝不会发送设备位置。如果首次查询或更换服务器后的查询失败，欺骗将停止，VPN 保持连接。如果后续检查失败，应用会保留上次检查的位置，通知会显示检查时间。</string>
+    <string name="gps_spoofing_setup">在开发者选项中，在“选择模拟位置信息应用”下选择此应用，然后重新开启此功能。</string>
+    <string name="gps_spoofing_notifications">请先允许本应用发送通知。GPS 欺骗通知中包含“关闭”操作。</string>
+    <string name="gps_spoofing_coordinates">坐标</string>
+    <string name="gps_spoofing_coordinates_help">以十进制度表示的纬度和经度，用逗号分隔，例如 52.52, 13.405。留空则使用出口的大致位置。设置坐标后，应用不会进行任何查询。</string>
+    <string name="gps_spoofing_lookup">定位服务 URL</string>
+    <string name="gps_spoofing_lookup_help">一个返回数字纬度和经度字段的 HTTPS 地址。请求仅通过所选服务器发送，服务会看到出口 IP。应用每五分钟以及切换服务器后重复查询。重复查询失败时，应用保留上次检查的位置。</string>
+    <string name="gps_spoofing_invalid_coordinates">请输入 -90 到 90 之间的纬度和 -180 到 180 之间的经度，用逗号分隔，或留空。</string>
+    <string name="gps_spoofing_invalid_url">请使用不含用户名、密码或片段的 HTTPS URL。</string>
+    <string name="gps_spoofing_active">GPS 模拟已开启</string>
+    <string name="gps_spoofing_notice">包括地图在内的应用将获得模拟位置。导航前请关闭它。在设置中重新开启之前，它将保持关闭。</string>
+    <string name="gps_spoofing_cached">GPS 模拟使用上次检查的位置</string>
+    <string name="gps_spoofing_cached_summary">定位服务未响应。应用仍使用在 %1$s 检查到的出口位置，该位置可能已与出口 IP 不符。应用将在五分钟后再次检查。</string>
+    <string name="gps_spoofing_updating">正在更新模拟位置</string>
+    <string name="gps_spoofing_updating_summary">服务器已更改。在新的出口位置到达之前，应用保留之前的模拟位置。</string>
+    <string name="gps_spoofing_turn_off">关闭</string>
+    <string name="gps_spoofing_failed">GPS 模拟已停止</string>
+    <string name="gps_spoofing_failed_summary">位置模拟已停止，VPN 保持连接。在设备获得新的真实定位前，应用可能显示上次的模拟位置。请检查模拟位置应用、通知和定位服务，然后重新连接。</string>
+    <string name="gps_spoofing_stuck">模拟位置可能仍未清除</string>
+    <string name="gps_spoofing_stuck_summary">GPS 位置模拟已停止，但应用无法确认其模拟位置已消失。请打开应用，在“设置 → 泄漏防护”下点按“移除模拟位置”。</string>
+    <string name="gps_spoofing_remove">移除模拟位置</string>
+    <string name="gps_spoofing_remove_summary">强制停止或更换模拟位置应用后残留。点按将其移除。</string>
+    <string name="gps_spoofing_remove_confirm">这将从 %1$s 个位置提供程序中移除模拟位置，并关闭“模拟位置”。Android 不显示是哪个应用设置的，因此它们可能属于另一个模拟应用。</string>
+    <string name="gps_spoofing_remove_action">移除</string>
+    <string name="gps_spoofing_remove_first">此应用设置的模拟位置可能仍然存在。开启“模拟位置”前请先移除它。</string>
+    <string name="gps_spoofing_remove_setup">只有模拟位置应用才能移除模拟位置。请在开发者选项的“选择模拟位置信息应用”中选择本应用，然后重试。</string>
+    <string name="gps_spoofing_removed">模拟位置已移除</string>
+    <string name="gps_spoofing_remove_failed">模拟位置未移除。请确认本应用是模拟位置应用，然后重试。</string>
+    <string name="gps_spoofing_unsupported_title">GPS 模拟不可用</string>
+    <string name="gps_spoofing_unsupported">此设备不报告启动次数。没有该计数，应用无法在意外停止后可靠地移除模拟位置，因此 GPS 模拟保持关闭。</string>
+</resources>
