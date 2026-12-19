@@ -33,8 +33,9 @@ def main():
     if not key:
         print("No LLM_API_KEY secret set; skipping translation.")
         print("TRANSLATED=0"); return 2
-    base = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
+    base = (os.environ.get("LLM_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    models = [m.strip() for m in (os.environ.get("LLM_MODELS") or os.environ.get("LLM_MODEL")
+              or "gpt-4o-mini").split(",") if m.strip()]
     items = sorted(missing.items())
     trans = {}
     for i in range(0, len(items), 60):
@@ -48,15 +49,28 @@ def main():
             "Use natural concise UI Chinese for a proxy/VPN app "
             "(节点/订阅/路由/分流/直连/代理/入站/出站).\n\n"
             + json.dumps(batch, ensure_ascii=False))
-        req = urllib.request.Request(
-            f"{base}/chat/completions",
-            data=json.dumps({"model": model, "temperature": 0.2,
-                             "messages": [{"role": "user", "content": prompt}]}).encode(),
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            content = json.load(r)["choices"][0]["message"]["content"]
-        content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
-        got = json.loads(content)
+        got = None
+        for model in models:  # fallback: try each model until one returns valid JSON
+            try:
+                body = {"model": model, "temperature": 0.2,
+                        "messages": [{"role": "user", "content": prompt}]}
+                if "openrouter.ai" in base and len(models) > 1:
+                    body["models"] = models  # OpenRouter native fallback routing
+                req = urllib.request.Request(
+                    f"{base}/chat/completions",
+                    data=json.dumps(body).encode(),
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    content = json.load(r)["choices"][0]["message"]["content"]
+                content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
+                got = json.loads(content)
+                print(f"batch translated via {model}")
+                break
+            except Exception as e:
+                print(f"model {model} failed ({e}); trying next")
+        if got is None:
+            print("all models failed for a batch; leaving those strings untranslated")
+            continue
         for k in batch:
             if k in got and isinstance(got[k], str) and got[k].strip():
                 # placeholder sanity check
