@@ -6,7 +6,7 @@ Env: LLM_API_KEY (required to translate), LLM_BASE_URL (default https://api.open
 Exit codes: 0 = done or nothing missing, 2 = missing strings but no API key, 1 = error.
 Prints MISSING=<n> and TRANSLATED=<n> for the workflow.
 """
-import glob, json, os, re, sys
+import glob, json, os, re, sys, time
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 import urllib.request
@@ -50,31 +50,42 @@ def main():
             "(节点/订阅/路由/分流/直连/代理/入站/出站).\n\n"
             + json.dumps(batch, ensure_ascii=False))
         got = None
-        for model in models:  # fallback: try each model until one returns valid JSON
-            try:
-                body = {"model": model, "temperature": 0.2,
-                        "messages": [{"role": "user", "content": prompt}]}
-                if "openrouter.ai" in base and len(models) > 1:
-                    body["models"] = models  # OpenRouter native fallback routing
-                req = urllib.request.Request(
-                    f"{base}/chat/completions",
-                    data=json.dumps(body).encode(),
-                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=300) as r:
-                    content = json.load(r)["choices"][0]["message"]["content"]
-                content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
-                got = json.loads(content)
-                print(f"batch translated via {model}")
+        for attempt in range(3):  # free models rate-limit (429): back off, retry whole chain
+            if attempt:
+                time.sleep(20 * attempt)
+            for model in models:  # fallback: each model until one returns valid JSON
+                try:
+                    body = {"model": model, "temperature": 0.2,
+                            "messages": [{"role": "user", "content": prompt}]}
+                    if "openrouter.ai" in base and len(models) > 1:
+                        body["models"] = models[:3]  # OpenRouter native fallback routing
+                    req = urllib.request.Request(
+                        f"{base}/chat/completions",
+                        data=json.dumps(body).encode(),
+                        headers={"Authorization": f"Bearer {key}",
+                                 "Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=300) as r:
+                        content = json.load(r)["choices"][0]["message"]["content"]
+                    content = re.sub(r"^```(?:json)?|```$", "", content.strip(),
+                                     flags=re.M).strip()
+                    got = json.loads(content)
+                    print(f"batch translated via {model}")
+                    break
+                except Exception as e:
+                    detail = ""
+                    if hasattr(e, "read"):
+                        try: detail = e.read().decode()[:300]
+                        except Exception: pass
+                    print(f"model {model} failed ({e}) {detail}; trying next")
+            if got is not None:
                 break
-            except Exception as e:
-                print(f"model {model} failed ({e}); trying next")
         if got is None:
             print("all models failed for a batch; leaving those strings untranslated")
             continue
         for k in batch:
             if k in got and isinstance(got[k], str) and got[k].strip():
-                # placeholder sanity check
-                ph = lambda s: sorted(re.findall(r"%(?:\d+\$)?[#0\- +,(]*\d*(?:\.\d+)?[a-zA-Z%]", s))
+                ph = lambda x: sorted(re.findall(
+                    r"%(?:\d+\$)?[#0\- +,(]*\d*(?:\.\d+)?[a-zA-Z%]", x))
                 if ph(batch[k]) == ph(got[k]):
                     trans[k] = got[k]
                 else:
