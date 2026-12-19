@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Translate missing Simplified Chinese strings via an OpenAI-compatible LLM API.
+
+Env: LLM_API_KEY (required to translate), LLM_BASE_URL (default https://api.openai.com/v1),
+     LLM_MODEL (default gpt-4o-mini)
+Exit codes: 0 = done or nothing missing, 2 = missing strings but no API key, 1 = error.
+Prints MISSING=<n> and TRANSLATED=<n> for the workflow.
+"""
+import glob, json, os, re, sys
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
+import urllib.request
+
+RES = "app/src/main/res"
+
+def load(path):
+    d = {}
+    for f in sorted(glob.glob(os.path.join(path, "*.xml"))):
+        for el in ET.parse(f).getroot():
+            if el.get("name") and el.tag == "string":
+                d[el.get("name")] = ("".join(el.itertext()), os.path.basename(f), el.get("translatable"))
+    return d
+
+def main():
+    en = load(f"{RES}/values")
+    zh = load(f"{RES}/values-zh-rCN")
+    missing = {k: v for k, v in en.items()
+               if k not in zh and v[2] != "false" and re.search(r"[A-Za-z]{2,}", v[0])}
+    print(f"MISSING={len(missing)}")
+    if not missing:
+        print("TRANSLATED=0"); return 0
+    key = os.environ.get("LLM_API_KEY", "").strip()
+    if not key:
+        print("No LLM_API_KEY secret set; skipping translation.")
+        print("TRANSLATED=0"); return 2
+    base = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
+    items = sorted(missing.items())
+    trans = {}
+    for i in range(0, len(items), 60):
+        batch = dict((k, v[0]) for k, v in items[i:i+60])
+        prompt = (
+            "Translate these Android app UI strings from English to Simplified Chinese. "
+            "Return ONLY a JSON object mapping each key to its translation. "
+            "Preserve placeholders exactly (%s, %d, %1$s, %%), \\n escapes, URLs, and "
+            "technical proper nouns (WireGuard, sing-box, DNS, VPN, TUIC, Hysteria, "
+            "Shadowsocks, VMess, VLESS, Trojan, Tailscale, ECH, Reality). "
+            "Use natural concise UI Chinese for a proxy/VPN app "
+            "(节点/订阅/路由/分流/直连/代理/入站/出站).\n\n"
+            + json.dumps(batch, ensure_ascii=False))
+        req = urllib.request.Request(
+            f"{base}/chat/completions",
+            data=json.dumps({"model": model, "temperature": 0.2,
+                             "messages": [{"role": "user", "content": prompt}]}).encode(),
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            content = json.load(r)["choices"][0]["message"]["content"]
+        content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
+        got = json.loads(content)
+        for k in batch:
+            if k in got and isinstance(got[k], str) and got[k].strip():
+                # placeholder sanity check
+                ph = lambda s: sorted(re.findall(r"%(?:\d+\$)?[#0\- +,(]*\d*(?:\.\d+)?[a-zA-Z%]", s))
+                if ph(batch[k]) == ph(got[k]):
+                    trans[k] = got[k]
+                else:
+                    print(f"placeholder mismatch, skipped: {k}")
+    byfile = {}
+    for k, t in trans.items():
+        byfile.setdefault(missing[k][1], []).append(k)
+    for fname, keys in byfile.items():
+        root = ET.parse(f"{RES}/values/{fname}").getroot()
+        order = [el.get("name") for el in root if el.tag == "string"]
+        keys.sort(key=lambda k: order.index(k) if k in order else 9999)
+        lines = [f'    <string name="{k}">{escape(trans[k])}</string>' for k in keys]
+        zhpath = f"{RES}/values-zh-rCN/{fname}"
+        if os.path.exists(zhpath):
+            c = open(zhpath).read()
+            open(zhpath, "w").write(c.replace("</resources>", "\n".join(lines) + "\n</resources>"))
+        else:
+            open(zhpath, "w").write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+                                    + "\n".join(lines) + "\n</resources>\n")
+    print(f"TRANSLATED={len(trans)}")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

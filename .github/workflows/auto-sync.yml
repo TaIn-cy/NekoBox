@@ -1,0 +1,94 @@
+name: Auto Sync Upstream
+on:
+  schedule:
+    - cron: '0 19 * * 0'   # 每周一 03:00 北京时间
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  actions: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT || github.token }}
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/hawkff/NekoBox.git
+          git fetch upstream main
+          BEFORE=$(git rev-parse HEAD)
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Upstream already merged."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git merge upstream/main --no-edit; then
+            git merge --abort
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Keep fork adaptations if upstream touched them without conflict:
+          # README stays Chinese (upstream README is README.en.md here) and
+          # release.yml stays on ubuntu runners; conflicts above already stop us.
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "before=$BEFORE" >> "$GITHUB_OUTPUT"
+      - name: Open issue on conflict
+        if: steps.merge.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
+        run: |
+          gh issue create --title "上游同步冲突 $(date +%F)" \
+            --body "自动合并 hawkff/NekoBox 上游时发生冲突，需要人工处理。运行记录: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          exit 1
+      - name: Translate missing Chinese strings
+        id: translate
+        if: steps.merge.outputs.conflict != 'true'
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+        run: |
+          set +e
+          OUT=$(python3 scripts/translate_missing.py)
+          CODE=$?
+          echo "$OUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "missing=$(echo "$OUT" | sed -n 's/^MISSING=//p')" >> "$GITHUB_OUTPUT"
+          echo "translated=$(echo "$OUT" | sed -n 's/^TRANSLATED=//p')" >> "$GITHUB_OUTPUT"
+      - name: Open issue when translation needs an API key
+        if: steps.translate.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
+        run: |
+          gh issue create --title "有 ${{ steps.translate.outputs.missing }} 条新文案待翻译 $(date +%F)" \
+            --body "上游新增文案尚未翻译：仓库未设置 LLM_API_KEY secret。在 Settings > Secrets and variables > Actions 添加 LLM_API_KEY（OpenAI 兼容接口），可选变量 LLM_BASE_URL / LLM_MODEL，下次同步会自动翻译。"
+      - name: Commit and push
+        id: push
+        if: steps.merge.outputs.conflict != 'true'
+        run: |
+          git add -A
+          if git diff --cached --quiet && [ "${{ steps.merge.outputs.changed }}" != "true" ]; then
+            echo "Nothing to push."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Auto-translate ${{ steps.translate.outputs.translated }} new strings to Simplified Chinese"
+          fi
+          git push origin HEAD:main
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - name: Trigger release build
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
+        run: |
+          VERSION=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
+          TAG="v${VERSION}-cn.$(date +%Y%m%d)"
+          echo "Dispatching release $TAG"
+          gh workflow run release.yml -f tag="$TAG" -f publish=true
