@@ -1230,4 +1230,8 @@
     <string name="material_you_dynamic">动态始终使用你壁纸的颜色</string>
     <string name="widget_material_you">小部件的 Material You 颜色</string>
     <string name="widget_material_you_summary">小部件颜色取自你的壁纸</string>
+    <string name="kcp_mtu">mKCP MTU</string>
+    <string name="kcp_tti">mKCP TTI</string>
+    <string name="proxy_port_in_use">端口 %1$d 被另一应用占用。请在 设置 &gt; %2$s &gt; %3$s 中更改。</string>
+    <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
 </resources>

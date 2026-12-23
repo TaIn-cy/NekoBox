@@ -37,4 +37,6 @@
     <string name="dns_history_confirm">删除所有已保存的查询？会话计数将保留。</string>
     <string name="dns_history_unavailable">加密历史记录不可用或更改失败。请检查设备存储空间并重试。过滤功能不依赖历史记录。</string>
     <string name="dns_history_error">DNS 查询失败</string>
+    <string name="dns_history_blocked_queries">已阻止的查询</string>
+    <string name="dns_history_none">暂无过滤后的查询。</string>
 </resources>
