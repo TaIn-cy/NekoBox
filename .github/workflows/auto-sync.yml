@@ -142,4 +142,4 @@ jobs:
           VERSION=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
           TAG="v${VERSION}-cn.1"
           echo "Dispatching release $TAG"
-          gh workflow run release.yml -f tag="$TAG" -f publish=true
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main -F "inputs[tag]=$TAG" -F "inputs[publish]=true"
