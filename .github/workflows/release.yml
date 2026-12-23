@@ -214,4 +214,7 @@ jobs:
           mkdir apks
           RELEASE_FILES=("${APK_FILES[@]}" "${CHECKSUM_FILES[@]}")
           cp "${RELEASE_FILES[@]}" apks/
-          ./ghr -delete -t "${{ github.token }}" -n "${{ github.event.inputs.tag }}" "${{ github.event.inputs.tag }}" apks
+          ./ghr -delete -t "${{ github.token }}" -n "NekoBox ${{ github.event.inputs.tag }} 中文版" "${{ github.event.inputs.tag }}" apks
+          if [ -f RELEASE_NOTES.md ]; then
+            GH_TOKEN="${{ github.token }}" gh release edit "${{ github.event.inputs.tag }}" --notes-file RELEASE_NOTES.md
+          fi

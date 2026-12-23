@@ -1,8 +1,13 @@
 name: Auto Sync Upstream
 on:
   schedule:
-    - cron: '0 19 * * 0'   # 每周一 03:00 北京时间
+    - cron: '0 19 * * *'   # 每天 03:00 北京时间检查上游新版
   workflow_dispatch:
+    inputs:
+      force:
+        description: "无上游新版也强制同步发版"
+        type: boolean
+        default: false
 permissions:
   contents: write
   issues: write
@@ -15,20 +20,41 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.SYNC_PAT || github.token }}
+      - name: Check upstream release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
+        run: |
+          gh api repos/hawkff/NekoBox/releases/latest > /tmp/upstream_release.json
+          UP_TAG=$(python3 -c "import json;print(json.load(open('/tmp/upstream_release.json'))['tag_name'])")
+          UP_VER="${UP_TAG#v}"
+          FORK_VER=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '[.[].tag_name | capture("^v(?<v>[0-9]+(\\.[0-9]+)*)-cn").v] | first // "0.0.0"')
+          echo "upstream=$UP_VER fork_latest=$FORK_VER"
+          HAS_NEW=$(python3 -c "
+          import sys
+          up=[int(x) for x in '$UP_VER'.split('.')]
+          fork=[int(x) for x in '$FORK_VER'.split('.')]
+          print('true' if up>fork else 'false')")
+          if [ "${{ inputs.force }}" = "true" ]; then HAS_NEW=true; fi
+          echo "has_new=$HAS_NEW" >> "$GITHUB_OUTPUT"
+          echo "upstream_tag=$UP_TAG" >> "$GITHUB_OUTPUT"
+          echo "upstream_version=$UP_VER" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_NEW" != "true" ]; then echo "上游无新 App 版本，跳过。"; fi
       - name: Merge upstream
         id: merge
+        if: steps.check.outputs.has_new == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/hawkff/NekoBox.git
-          git fetch upstream main
+          git fetch upstream tag ${{ steps.check.outputs.upstream_tag }}
           BEFORE=$(git rev-parse HEAD)
-          if git merge-base --is-ancestor upstream/main HEAD; then
+          if git merge-base --is-ancestor ${{ steps.check.outputs.upstream_tag }} HEAD; then
             echo "Upstream already merged."
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! git merge upstream/main --no-edit; then
+          if ! git merge ${{ steps.check.outputs.upstream_tag }} --no-edit; then
             git merge --abort
             echo "conflict=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -48,7 +74,7 @@ jobs:
           exit 1
       - name: Translate missing Chinese strings
         id: translate
-        if: steps.merge.outputs.conflict != 'true'
+        if: steps.check.outputs.has_new == 'true' && steps.merge.outputs.conflict != 'true'
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
@@ -71,9 +97,21 @@ jobs:
         run: |
           gh issue create --title "有 ${{ steps.translate.outputs.missing }} 条新文案待翻译 $(date +%F)" \
             --body "上游新增文案尚未翻译：仓库未设置 LLM_API_KEY secret。在 Settings > Secrets and variables > Actions 添加 LLM_API_KEY（OpenAI 兼容接口），可选变量 LLM_BASE_URL / LLM_MODEL，下次同步会自动翻译。"
+      - name: Generate release notes
+        if: steps.check.outputs.has_new == 'true' && steps.merge.outputs.conflict != 'true'
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODELS: ${{ vars.LLM_MODELS }}
+          LLM2_API_KEY: ${{ secrets.LLM2_API_KEY }}
+          LLM2_BASE_URL: ${{ vars.LLM2_BASE_URL }}
+          LLM2_MODELS: ${{ vars.LLM2_MODELS }}
+        run: |
+          python3 scripts/make_release_notes.py /tmp/upstream_release.json "${{ steps.check.outputs.upstream_version }}" RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
       - name: Commit and push
         id: push
-        if: steps.merge.outputs.conflict != 'true'
+        if: steps.check.outputs.has_new == 'true' && steps.merge.outputs.conflict != 'true'
         run: |
           git add -A
           if git diff --cached --quiet && [ "${{ steps.merge.outputs.changed }}" != "true" ]; then
@@ -92,6 +130,6 @@ jobs:
           GH_TOKEN: ${{ secrets.SYNC_PAT || github.token }}
         run: |
           VERSION=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
-          TAG="v${VERSION}-cn.$(date +%Y%m%d)"
+          TAG="v${VERSION}-cn.1"
           echo "Dispatching release $TAG"
           gh workflow run release.yml -f tag="$TAG" -f publish=true
