@@ -68,8 +68,6 @@ func ResetAllConnections(system bool) {
 	if system {
 		conntrack.Close()
 		log.Println("Reset system connections done")
-	} else {
-		log.Println("TODO: Reset user connections")
 	}
 }
 
@@ -87,6 +85,7 @@ type BoxInstance struct {
 	v2api        *boxapi.SbV2rayServer
 	connections  *connectionTracker
 	dnsFilter    *dnsFilter
+	firewall     *firewall
 	selector     *group.Selector
 	pauseManager pause.Manager
 	// The outbounds and endpoints as configured, for ResolveServer to find a connection's resolver.
@@ -144,8 +143,9 @@ func NewVpnBoxInstance(config string, localTransport LocalDNSTransport, policyJS
 		return nil, fmt.Errorf("decode config: %v", err)
 	}
 
+	var fw *firewall
 	if appBlocks != "" {
-		if err = applyAppBlocks(&options, appBlocks); err != nil {
+		if fw, err = applyAppBlocks(&options, appBlocks); err != nil {
 			cancel()
 			return nil, err
 		}
@@ -158,8 +158,8 @@ func NewVpnBoxInstance(config string, localTransport LocalDNSTransport, policyJS
 		options.Log.Output = ""
 	}
 
-	// sing-box opens a cache file for every core with a platform log writer, at cache.db in the working
-	// directory unless the config names one. Cores running side by side, as URL tests do, then queue for
+	// Every core has a cache file, whether or not it has a log writer: sing-box opens one at cache.db in the
+	// working directory unless the config names one. Cores running side by side, as URL tests do, then queue for
 	// its lock and fail with "initialize cache-file: timeout". A core whose config keeps no cache file of
 	// its own gets one in its own directory, removed when it closes.
 	// shortcut: a process killed while a test runs leaves its directory behind; sweep them at start if they pile up.
@@ -168,15 +168,16 @@ func NewVpnBoxInstance(config string, localTransport LocalDNSTransport, policyJS
 		cancel()
 		return nil, fmt.Errorf("cache file: %v", err)
 	}
+	options.Experimental.CacheFile.Enabled = true
 
 	// Intercept DNS registration before the route manager captures its router.
-	if filter != nil {
-		ctx = service.ContextWithRegistry(ctx, &dnsFilterRegistry{service.RegistryFromContext(ctx), filter})
+	if filter != nil || fw != nil && len(fw.isolated) != 0 {
+		ctx = service.ContextWithRegistry(ctx, &dnsFilterRegistry{service.RegistryFromContext(ctx), filter, fw})
 	}
 	instance, err := box.New(box.Options{
 		Options:           options,
 		Context:           ctx,
-		PlatformLogWriter: boxPlatformLogWriter,
+		PlatformLogWriter: platformLogWriter(options),
 	})
 	if err != nil {
 		cancel()
@@ -184,6 +185,16 @@ func NewVpnBoxInstance(config string, localTransport LocalDNSTransport, policyJS
 			_ = os.RemoveAll(cacheDir)
 		}
 		return nil, fmt.Errorf("create service: %v", err)
+	}
+	if fw != nil {
+		if err = fw.install(instance.Router()); err != nil {
+			_ = instance.Close()
+			cancel()
+			if cacheDir != "" {
+				_ = os.RemoveAll(cacheDir)
+			}
+			return nil, err
+		}
 	}
 
 	b = &BoxInstance{
@@ -193,6 +204,7 @@ func NewVpnBoxInstance(config string, localTransport LocalDNSTransport, policyJS
 		pauseManager: service.FromContext[pause.Manager](ctx),
 		connections:  newConnectionTracker(),
 		dnsFilter:    filter,
+		firewall:     fw,
 		outbounds:    options.Outbounds,
 		endpoints:    options.Endpoints,
 		cacheDir:     cacheDir,
@@ -253,6 +265,9 @@ func (b *BoxInstance) Close() (err error) {
 	}()
 
 	b.SetDnsHistory(false)
+	if b.firewall != nil {
+		b.firewall.stop()
+	}
 	// Stop admission before cancellation; workers never need access to finish.
 	if b.cancel != nil {
 		b.cancel()

@@ -8,6 +8,9 @@ import android.provider.Settings
 import android.util.LruCache
 import android.view.KeyEvent
 import androidx.annotation.VisibleForTesting
+import androidx.compose.animation.core.EaseInExpo
+import androidx.compose.animation.core.EaseOutExpo
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -224,7 +227,7 @@ internal fun AppPicker(
         }
         when {
             apps == null -> item(key = "loading") {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.animateItem(null, null, tween(WAIT_FADE, easing = EaseInExpo)).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
 
             apps.isEmpty() -> item(key = "unreadable") {
@@ -242,7 +245,9 @@ internal fun AppPicker(
                 Placeholder(if (systemWouldMatch) stringResource(R.string.app_list_system_hidden) else reason)
             }
 
-            else -> items(shown, key = { it.packageName }) { app -> AppRow(app, selection.isChosen(app), icons) { selection.toggle(app) } }
+            else -> items(shown, key = { it.packageName }) { app ->
+                AppRow(app, selection.isChosen(app), icons, Modifier.animateItem(tween(LOADED_FADE, easing = EaseOutExpo), null, null)) { selection.toggle(app) }
+            }
         }
     }
 }
@@ -297,9 +302,9 @@ private fun Placeholder(message: String, content: (@Composable () -> Unit)? = nu
 }
 
 @Composable
-private fun AppRow(app: ListedApp, chosen: Boolean, icons: LruCache<String, ImageBitmap>, onToggle: () -> Unit) {
+private fun AppRow(app: ListedApp, chosen: Boolean, icons: LruCache<String, ImageBitmap>, modifier: Modifier, onToggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(chosen, role = Role.Checkbox) { onToggle() }.testTag(APP_ROW).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(chosen, role = Role.Checkbox) { onToggle() }.testTag(APP_ROW).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(app, icons)
@@ -315,7 +320,7 @@ private fun AppRow(app: ListedApp, chosen: Boolean, icons: LruCache<String, Imag
 
 // Decoded off the main thread, so a fling does not wait for icons; kept for the rows scrolled back to.
 @Composable
-private fun AppIcon(app: ListedApp, icons: LruCache<String, ImageBitmap>) {
+internal fun AppIcon(app: ListedApp, icons: LruCache<String, ImageBitmap>) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { ICON.roundToPx() }
     val icon by produceState(icons.get(app.packageName), app.packageName) {

@@ -26,6 +26,7 @@ import xyz.nekobyte.nekobox.fmt.AbstractBean
 import xyz.nekobyte.nekobox.fmt.ConfigBuilderTestEnv
 import xyz.nekobyte.nekobox.fmt.internal.ChainBean
 import xyz.nekobyte.nekobox.fmt.socks.SOCKSBean
+import xyz.nekobyte.nekobox.support.await
 import xyz.nekobyte.nekobox.ui.ProfileSelectActivity
 import xyz.nekobyte.nekobox.ui.compose.ProfileEditorActivity
 
@@ -104,10 +105,15 @@ class ChainSettingsActivityTest {
     @Test
     fun aFreshOpenIsReadyOnceItsHopsAreRead() {
         val hops = listOf(socks("a"), socks("b"))
-        val opening = Robolectric.buildActivity(ChainSettingsActivity::class.java, intent(chain("Chain", hops))).create()
-        // Nothing has run on the main thread since: the stored hops are not read yet.
-        assertFalse(opening.get().ready)
-        controller = opening.start().resume().visible()
+        val gate = CompletableDeferred<Unit>()
+        ProfileEditorActivity.loadGate = { gate.await() }
+        try {
+            controller = Robolectric.buildActivity(ChainSettingsActivity::class.java, intent(chain("Chain", hops))).setup()
+            assertFalse(controller.get().ready)
+        } finally {
+            ProfileEditorActivity.loadGate = null
+            gate.complete(Unit)
+        }
         await("the stored hops") { controller.get().ready }
         assertEquals(hops, controller.get().hops())
     }
@@ -222,14 +228,4 @@ class ChainSettingsActivityTest {
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
-
-    private fun await(what: String, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (true) {
-            idle()
-            if (condition()) return
-            check(System.currentTimeMillis() < deadline) { "timed out waiting for $what" }
-            Thread.sleep(10)
-        }
-    }
 }
