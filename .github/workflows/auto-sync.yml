@@ -55,9 +55,19 @@ jobs:
             exit 0
           fi
           if ! git merge ${{ steps.check.outputs.upstream_tag }} --no-edit; then
-            git merge --abort
-            echo "conflict=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            CONFLICTS=$(git diff --name-only --diff-filter=U)
+            echo "Conflicts: $CONFLICTS"
+            # release.yml conflicts are fork adaptations (ubuntu runner,
+            # download-artifact, telemetry off): keep ours automatically.
+            if [ "$CONFLICTS" = ".github/workflows/release.yml" ]; then
+              git checkout --ours .github/workflows/release.yml
+              git add .github/workflows/release.yml
+              git commit --no-edit
+            else
+              git merge --abort
+              echo "conflict=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
           # Keep fork adaptations if upstream touched them without conflict:
           # README stays Chinese (upstream README is README.en.md here) and
