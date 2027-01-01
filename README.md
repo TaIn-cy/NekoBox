@@ -58,7 +58,9 @@
 | WireGuard | WireGuard，AmneziaWG，Tailscale |
 | 您自己的电脑 | Tailcat，用于您选定的应用 |
 | 内置客户端 | NaïveProxy，Mieru |
-| 自定义 | sing-box 出站或完整的 sing-box 配置，放在自定义配置（Custom Config）配置文件中 |
+| VPN 客户端 | OpenVPN、OpenConnect、IKEv2 和 SSTP |
+| HTTP 隧道 | TrustTunnel、MASQUE CONNECT-IP 和 WARP MASQUE |
+| 自定义 | sing-box 配置、出站和端点，或 Xray 出站 |
 
 配置文件编辑器提供以下传输与安全选项：
 
@@ -75,6 +77,10 @@
 V2Ray 传输包括 TCP、mKCP、WebSocket、HTTP/2、QUIC、gRPC、HTTPUpgrade 和 XHTTP。ECH 即 Encrypted Client Hello（加密客户端问候）。Hysteria 2 的混淆使用 Salamander 或 Gecko。
 
 NekoBox 已停止支持 Hysteria 1。它会保留您已保存的 Hysteria 1 配置文件（包括来自订阅的），以便您导出。
+
+### 代理引擎
+
+在**设置 > 连接 > 代理引擎**中选择；已连接时点**应用**重建运行中的配置。**sing-box** 为默认；**自动**会为兼容的 Vision 配置使用 sing-box，为兼容的 REALITY、VLESS Encryption、XHTTP 和 gRPC 配置优先使用 Xray；**优先 Xray** 对兼容的 VLESS、VMess、Trojan 配置使用 Xray；**仅 Xray** 会拒绝这三种协议中不兼容的设置。也可以在配置文件编辑器里为单个配置文件（包括链中的一跳）单独指定引擎。无论选哪种，Android VPN、DNS、防火墙、kill switch 和路由都由 sing-box 处理。Xray 出站 JSON、客户端配置文件（OpenVPN 等）和 XHTTP/FinalMask 的详细说明见[英文 README](README.en.md)。
 
 ### Encrypted Client Hello
 

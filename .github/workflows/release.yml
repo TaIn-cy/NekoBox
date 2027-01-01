@@ -179,7 +179,10 @@ jobs:
           path: ${{ env.APK }}
   publish:
     name: Publish Release
-    if: ${{ inputs.publish == true }}
+    # Fork only: never publish in the upstream repository.
+    if: ${{ inputs.publish == true && github.repository == 'TaIn-cy/NekoBox' }}
+    env:
+      GH_REPO: ${{ github.repository }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -216,5 +219,5 @@ jobs:
           cp "${RELEASE_FILES[@]}" apks/
           ./ghr -delete -t "${{ github.token }}" -n "NekoBox ${{ github.event.inputs.tag }} 中文版" "${{ github.event.inputs.tag }}" apks
           if [ -f RELEASE_NOTES.md ]; then
-            GH_TOKEN="${{ github.token }}" gh release edit "${{ github.event.inputs.tag }}" --notes-file RELEASE_NOTES.md
+            GH_TOKEN="${{ github.token }}" gh release edit -R "$GITHUB_REPOSITORY" "${{ github.event.inputs.tag }}" --notes-file RELEASE_NOTES.md
           fi

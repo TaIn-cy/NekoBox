@@ -14,6 +14,8 @@ permissions:
   actions: write
 jobs:
   sync:
+    # Fork only: never run (or write) in the upstream repository.
+    if: github.repository == 'TaIn-cy/NekoBox'
     runs-on: ubuntu-latest
     env:
       GH_REPO: ${{ github.repository }}
@@ -59,11 +61,13 @@ jobs:
           if ! git merge ${{ steps.check.outputs.upstream_tag }} --no-edit; then
             CONFLICTS=$(git diff --name-only --diff-filter=U)
             echo "Conflicts: $CONFLICTS"
-            # release.yml conflicts are fork adaptations (ubuntu runner,
-            # download-artifact, telemetry off): keep ours automatically.
-            if [ "$CONFLICTS" = ".github/workflows/release.yml" ]; then
-              git checkout --ours .github/workflows/release.yml
-              git add .github/workflows/release.yml
+            # Known fork conflicts resolve automatically: README.md and
+            # release.yml keep ours (Chinese README; ubuntu runners,
+            # telemetry off, fixed signing), values-zh-rCN keeps fork
+            # wording where English is unchanged and takes upstream's own
+            # Simplified Chinese for new/changed strings. Anything else
+            # stops here and is reported in this fork only.
+            if python3 scripts/resolve_sync_conflicts.py ${{ steps.check.outputs.upstream_tag }}; then
               git commit --no-edit
             else
               git merge --abort
@@ -71,9 +75,8 @@ jobs:
               exit 0
             fi
           fi
-          # Keep fork adaptations if upstream touched them without conflict:
-          # README stays Chinese (upstream README is README.en.md here) and
-          # release.yml stays on ubuntu runners; conflicts above already stop us.
+          # English README follows upstream; README.md stays Chinese.
+          git show ${{ steps.check.outputs.upstream_tag }}:README.md > README.en.md
           echo "changed=true" >> "$GITHUB_OUTPUT"
           echo "before=$BEFORE" >> "$GITHUB_OUTPUT"
       - name: Open issue on conflict
