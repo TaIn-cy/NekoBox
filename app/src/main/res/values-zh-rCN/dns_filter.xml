@@ -19,13 +19,11 @@
     <string name="dns_filter_cname_hint">检查真实 DNS 应答中的别名。不会发起额外查询。</string>
     <string name="dns_filter_fakeip">FakeDNS 仅检查域名。别名检查需要真实的 DNS 应答。</string>
     <string name="dns_filter_limits">覆盖范围限制</string>
-    <string name="dns_filter_coverage">只有到达 NekoBox 的 DNS 才会被过滤。被排除的应用、Android 私人 DNS、应用内加密 DNS、系统 HTTP 代理请求、直连 IP 以及网站自身的广告都可能绕过过滤。自定义配置也可能跳过过滤。</string>
     <string name="dns_filter_rule_hint">每行一条：example.org 仅匹配该名称，*.example.org 匹配子域名。个人规则优先于列表。在此处放行某个名称不会覆盖路由拦截。</string>
     <string name="dns_filter_allow">始终允许</string>
     <string name="dns_filter_deny">始终屏蔽</string>
     <string name="dns_filter_save">保存</string>
     <string name="dns_filter_invalid_line">第 %1$d 行：请输入域名或 *.example.org。</string>
-    <string name="dns_filter_conflict">%1$s 也被允许。请只保留在一个字段中。</string>
     <string name="dns_filter_check">检查域名</string>
     <string name="dns_filter_check_hint">预览已保存的规则，不发送 DNS 请求。</string>
     <string name="dns_filter_check_scope">无需查询即可预览已保存的规则。选择 CNAME 是检查目标域名，而不是运行中的过滤器是否检查别名。</string>

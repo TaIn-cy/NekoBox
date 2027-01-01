@@ -11,4 +11,5 @@
     <string name="dns_editor_dot">插入点号</string>
     <string name="dns_editor_hyphen">插入连字符</string>
     <string name="dns_editor_underscore">插入下划线</string>
+    <string name="dns_editor_problem">%1$s · %2$s</string>
 </resources>

@@ -346,6 +346,7 @@
 <string name="remote_dns">Удаленный DNS</string>
 <string name="remove_duplicate">Удалить дубликаты</string>
 <string name="reset_connections">Сбросить соединения</string>
+<string name="connections_reset">Соединения сброшены</string>
 <string name="reset_settings">Восстановить настройки по умолчанию</string>
 <string name="reset_settings_message">Восстановить настройки по умолчанию, такие данные, как узлы и группы, будут сохранены. Для полной очистки данных, очистите данные приложения непосредственно в системных настройках.</string>
 <string name="resolve_destination">Определить адрес назначения</string>
@@ -353,9 +354,13 @@
 <string name="route_add">Добавить правило</string>
 <string name="route_asset_no_update">Обновлений нет</string>
 <string name="route_asset_status">Локальная версия: %s</string>
+<string name="rule_set_version_unknown">Неизвестно</string>
+<string name="rule_set_open_failed">Не удалось открыть выбранный файл</string>
 <string name="route_asset_updated">Обновлено</string>
 <string name="route_assets">Наборы правил</string>
 <string name="route_assets_summary">Списки сайтов и адресов на устройстве</string>
+<string name="route_assets_auto">Обновлять раз в неделю</string>
+<string name="route_assets_auto_summary">Загружает новые файлы GeoIP и GeoSite через VPN NekoBox по Wi-Fi. Они начнут действовать при следующем подключении. Импортированные файлы не заменяются.</string>
 <string name="route_options_local">Локальная сеть</string>
 <string name="route_options_addresses">Обработка адресов</string>
 <string name="route_options_lists">Списки правил</string>
@@ -428,6 +433,7 @@
 <string name="ssh_private_key_passphrase">Парольная фраза закрытого ключа</string>
 <string name="ssh_public_key">Открытый ключ</string>
 <string name="standard">Стандарт</string>
+<string name="sn_link">Ссылка SN</string>
 <string name="stop">Остановить</string>
 <string name="stopping">Выключение…</string>
 <string name="stun_test">Поведение NAT</string>
@@ -676,6 +682,7 @@
     <string name="scan_torch_turn_on">Включить фонарик</string>
     <string name="scan_torch_turn_off">Выключить фонарик</string>
     <string name="scan_no_qr_found">На выбранном изображении нет QR-кода</string>
+    <string name="scan_image_failed">Не удалось прочитать выбранное изображение</string>
     <plurals name="removed">
         <item quantity="one">Удалён %d элемент</item>
         <item quantity="few">Удалено %d элемента</item>
@@ -1272,6 +1279,16 @@
     <string name="night_mode_battery">Тёмный при экономии заряда</string>
     <string name="service_mode_vpn_summary">Приложения идут через туннель, если раздельное туннелирование их не исключает</string>
     <string name="service_mode_proxy_summary">Только приложения, настроенные на порт прокси. Без VPN</string>
+    <string name="proxy_engine">Ядро прокси</string>
+    <string name="proxy_engine_sing_box_summary">Использовать sing-box, если в профиле не выбрано другое ядро.</string>
+    <string name="proxy_engine_automatic">Автоматически</string>
+    <string name="proxy_engine_automatic_summary">Для Vision использовать sing-box, если отпечаток не требует Xray. Для остальных совместимых профилей с REALITY, шифрованием VLESS, XHTTP и gRPC использовать Xray.</string>
+    <string name="proxy_engine_xray">Предпочитать Xray</string>
+    <string name="proxy_engine_xray_summary">Использовать Xray для совместимых профилей VLESS, VMess и Trojan. Если настройки не поддерживаются, использовать sing-box.</string>
+    <string name="proxy_engine_xray_only">Только Xray</string>
+    <string name="proxy_engine_xray_only_summary">Отклонять неподдерживаемые настройки VLESS, VMess и Trojan. Для других протоколов по-прежнему используется sing-box.</string>
+    <string name="xray_incompatible">Для «%1$s» используется sing-box: %2$s</string>
+    <string name="xray_required">Только Xray: не удалось подключить «%1$s» с этими настройками. %2$s</string>
     <string name="tun_gvisor_summary">Собственный сетевой стек внутри приложения</string>
     <string name="tun_system_summary">Сетевой стек Android. Обычно быстрее</string>
     <string name="tun_mixed_summary">Стек Android для TCP, gVisor для UDP</string>

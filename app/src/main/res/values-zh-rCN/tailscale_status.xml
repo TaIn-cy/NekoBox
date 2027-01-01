@@ -68,4 +68,5 @@
     <string name="tailscale_status_login_warning">未经认证的默认 VPN 路由或 Android VPN 锁定可能阻止浏览器访问此页面。此界面不更改 VPN 或锁定设置，也不绕过路由。</string>
     <string name="tailscale_editor_conflict">身份或已保存的出口已更改。你的草稿仍在此处。更改出口前，请重新打开编辑器查看已保存的配置。</string>
     <string name="tailscale_editor_save_failed">无法保存配置。你的草稿仍在此处。</string>
+    <string name="tailscale_status_ping_result">%1$s · %2$s · %3$s</string>
 </resources>

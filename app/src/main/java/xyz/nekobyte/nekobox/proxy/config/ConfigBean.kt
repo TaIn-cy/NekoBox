@@ -3,8 +3,10 @@ package xyz.nekobyte.nekobox.proxy.config
 import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
 import com.google.gson.JsonObject
+import xyz.nekobyte.nekobox.R
 import xyz.nekobyte.nekobox.fmt.KryoConverters
 import xyz.nekobyte.nekobox.fmt.internal.InternalBean
+import xyz.nekobyte.nekobox.ktx.app
 import xyz.nekobyte.nekobox.utils.JavaUtil
 
 class ConfigBean : InternalBean() {
@@ -43,16 +45,26 @@ class ConfigBean : InternalBean() {
     }
 
     fun displayType(): String {
-        if (((type != null) && (type!! == 1)) && !config.isNullOrBlank()) {
-            try {
-                val json = JavaUtil.gson.fromJson(config, JsonObject::class.java)
-                if ((json != null) && json!!.has("type")) {
-                    return (json!!.get("type").getAsString() + " (sing-box)")
+        if (type == 0) return app.getString(R.string.sing_box_config)
+        val fallback = if (type == 2) "Xray JSON" else app.getString(R.string.sing_box_outbound)
+        if (config.isNullOrBlank() || (type != 1 && type != 2)) return fallback
+        return try {
+            val json = JavaUtil.gson.fromJson(config, JsonObject::class.java) ?: return fallback
+            if (type == 2) {
+                val outbound = json.getAsJsonArray("outbounds")?.singleOrNull()?.asJsonObject ?: json
+                when (outbound.get("protocol")?.asString) {
+                    "vless" -> ProtocolTemplate.XRAY_VLESS.title
+                    "vmess" -> "Xray VMess"
+                    "trojan" -> "Xray Trojan"
+                    else -> fallback
                 }
-            } catch (_: Exception) {
+            } else {
+                val protocol = json.get("type")?.asString ?: return fallback
+                ProtocolTemplate.entries.firstOrNull { it.singBoxType == protocol }?.title ?: "$protocol (sing-box)"
             }
+        } catch (_: Exception) {
+            fallback
         }
-        return (if ((type != null) && (type!! == 0)) "sing-box config" else "sing-box outbound")
     }
 
     override fun clone(): ConfigBean = KryoConverters.deserialize(ConfigBean(), KryoConverters.serialize(this))

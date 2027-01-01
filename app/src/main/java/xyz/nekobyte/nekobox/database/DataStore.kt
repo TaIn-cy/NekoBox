@@ -360,6 +360,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var nightThemeBeforeDracula by configurationStore.int(Key.NIGHT_THEME_BEFORE_DRACULA) { -1 }
     var appLanguage by configurationStore.string(Key.APP_LANGUAGE) { "" }
     var serviceMode by configurationStore.string(Key.SERVICE_MODE) { Key.MODE_VPN }
+    var proxyEngine by configurationStore.string(Key.PROXY_ENGINE) { Key.ENGINE_SING_BOX }
 
     var trafficSniffing by configurationStore.stringToInt(Key.TRAFFIC_SNIFFING) { TrafficSniffing.ROUTING }
     var resolveDestination by configurationStore.boolean(Key.RESOLVE_DESTINATION)
@@ -388,6 +389,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var enableFakeDns by configurationStore.boolean(Key.ENABLE_FAKEDNS) { true }
 
     var rulesProvider by configurationStore.stringToInt(Key.RULES_PROVIDER)
+    var rulesAutoUpdate by configurationStore.boolean(Key.RULES_AUTO_UPDATE) { false }
 
     // Off until the user answers the prompt on first launch.
     var helpToImprove by configurationStore.boolean(Key.HELP_TO_IMPROVE) { false }

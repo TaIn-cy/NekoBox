@@ -110,6 +110,7 @@ import androidx.lifecycle.withResumed
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -135,6 +136,7 @@ import xyz.nekobyte.nekobox.bg.BaseService
 import xyz.nekobyte.nekobox.bg.localTitle
 import xyz.nekobyte.nekobox.bg.proto.LeaseBusyException
 import xyz.nekobyte.nekobox.bg.proto.UrlTest
+import xyz.nekobyte.nekobox.bg.proto.canCheckProfile
 import xyz.nekobyte.nekobox.database.DataStore
 import xyz.nekobyte.nekobox.database.GroupManager
 import xyz.nekobyte.nekobox.database.ProfileDatabase
@@ -156,6 +158,7 @@ import xyz.nekobyte.nekobox.fmt.internal.chainHops
 import xyz.nekobyte.nekobox.fmt.toUniversalLink
 import xyz.nekobyte.nekobox.group.GroupUpdater
 import xyz.nekobyte.nekobox.group.ImportPreview
+import xyz.nekobyte.nekobox.group.ImportReport
 import xyz.nekobyte.nekobox.group.MullvadRelays
 import xyz.nekobyte.nekobox.group.RawUpdater
 import xyz.nekobyte.nekobox.ktx.Logs
@@ -407,9 +410,10 @@ open class ConfigurationFragment @JvmOverloads constructor(
 
     private fun syncProfileState() {
         val selectedProfile = selectedItem?.id ?: DataStore.selectedProxy
-        val currentProfile = if (DnsSettings.local) 0L else DataStore.currentProfile
+        val local = DnsSettings.local
+        val currentProfile = if (local) 0L else DataStore.currentProfile
         val serviceStarted = DataStore.serviceState.started
-        val connecting = DataStore.serviceState == BaseService.State.Connecting
+        val connecting = !local && DataStore.serviceState == BaseService.State.Connecting
         if (
             selectedProfileSnapshot == selectedProfile &&
             currentProfileSnapshot == currentProfile &&
@@ -447,7 +451,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
      * Whether the service is connecting to [profileId] right now: it starts the selected profile, and names it
      * current once up. A picker's selection is its own choice, so a picker shows no connection.
      */
-    override fun isConnectingProfile(profileId: Long) = !select && !DnsSettings.local && connectingSnapshot && selectedProfileSnapshot == profileId
+    override fun isConnectingProfile(profileId: Long) = !select && connectingSnapshot && selectedProfileSnapshot == profileId
 
     /** The page of the tab on screen, once composed. */
     internal fun currentPage(): ProfilePage? = openTab()?.let { pages[it.id] }
@@ -578,7 +582,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
     @Composable
     override fun Screen(bottomRoom: Dp) {
         val searching = search.query != null
-        val dnsMode by remember { DataStore.configurationStore.flow(DnsSettings.MODE) { DnsSettings.mode } }.collectAsState(DnsSettings.mode)
+        val dnsMode by DnsSettings.modes.collectAsState(DnsSettings.mode)
         val local = dnsMode != DnsMode.PROFILE && !select
         ScreenBackHandler(searching) { closeSearch() }
         val pager = rememberPagerState(tabs.indexOfFirst { it.id == openGroupId }.coerceAtLeast(0)) { tabs.size }
@@ -679,7 +683,11 @@ open class ConfigurationFragment @JvmOverloads constructor(
     // The title; a tap on it shows the selected profile, or the top of the list.
     @Composable
     private fun ScreenTitle() {
-        Box(Modifier.heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.show_selected_profile), onClick = ::onTitleTap), contentAlignment = Alignment.CenterStart) {
+        val scope = rememberCoroutineScope()
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.show_selected_profile)) { onTitleTap(scope) },
+            contentAlignment = Alignment.CenterStart,
+        ) {
             Text(stringResource(title), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -914,15 +922,15 @@ open class ConfigurationFragment @JvmOverloads constructor(
 
     // The active profile sits in another group, or Favorites is open: its group opens. Else the list shows it, or goes
     // back to its top when it shows already.
-    private fun onTitleTap() {
+    private fun onTitleTap(scope: CoroutineScope) {
         val selected = selectedItem?.id ?: DataStore.selectedProxy
         val page = currentPage()
         val index = page?.indexOf(selected) ?: -1
         if (selected > 0L && (favoritesShown || index < 0)) return jumpToProfile(selected)
         val grid = openTab()?.let { grids[it.id] } ?: return
-        lifecycleScope.launch {
-            val visible = grid.layoutInfo.visibleItemsInfo.map { it.index }
-            if (index >= 0 && index !in visible) grid.animateScrollToItem(index) else grid.animateScrollToItem(0)
+        scope.launch {
+            val offscreen = index >= 0 && grid.layoutInfo.visibleItemsInfo.none { it.index == index }
+            grid.animateScrollToItem(if (offscreen) index else 0)
         }
     }
 
@@ -1384,9 +1392,10 @@ open class ConfigurationFragment @JvmOverloads constructor(
         if (text.isBlank()) return snackbar(getString(R.string.clipboard_empty)).show()
         runOnDefaultDispatcher {
             try {
-                val parsed = RawUpdater.parseImport(text)
+                val report = ImportReport()
+                val parsed = RawUpdater.parseImport(text, report = report)
                 if (parsed == null) {
-                    onMainDispatcher { if (isAdded) snackbar(getString(R.string.no_proxies_found_in_clipboard)).show() }
+                    onMainDispatcher { if (isAdded) snackbar(report.reasons.firstOrNull() ?: getString(R.string.no_proxies_found_in_clipboard)).show() }
                 } else {
                     confirmImport(ImportPreview.of(parsed), parsed.proxies)
                 }
@@ -1412,6 +1421,8 @@ open class ConfigurationFragment @JvmOverloads constructor(
         val close = { dialog = null }
         when (val shown = dialog) {
             null -> Unit
+
+            is HomeDialog.CheckProfile -> ProfileChecksDialog(shown.profile, shown.speed, close)
 
             is HomeDialog.Choice -> ChoiceDialog(shown.title, shown.rows, shown.checked, close, shown.onPick)
 
@@ -1493,6 +1504,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
                 RowAction.Favorite -> toggleFavorite(event.id)
                 RowAction.Edit -> openSettings(event.id)
                 RowAction.UseAsExit -> useAsExit(event.id)
+                RowAction.SpeedTest, RowAction.CheckServices -> profileById(event.id)?.let { dialog = HomeDialog.CheckProfile(it, event.action == RowAction.SpeedTest) }
                 RowAction.Delete -> requestRemove(event.id)
                 RowAction.Share -> Unit
                 else -> share(event.id, event.action)
@@ -1511,6 +1523,14 @@ open class ConfigurationFragment @JvmOverloads constructor(
         val profile = page.profileById(profileId) ?: return null
         val running = isRunningProfile(profileId)
         val favorite = getString(if (profileId in DataStore.favoriteSet) R.string.favorite_remove else R.string.favorite_add)
+        val checks = if (select || !profile.canCheckProfile()) {
+            emptyList()
+        } else {
+            listOf(
+                RowAction.SpeedTest to getString(R.string.profile_check_speed),
+                RowAction.CheckServices to getString(R.string.profile_check_services),
+            )
+        }
         val more = when {
             // A picker picks: favorites are made on Home and the Proxies screen. It opens no editor either: the screen that
             // asked for a profile is often an editor itself, and every editor keeps its fields in one shared store.
@@ -1522,6 +1542,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
                 (RowAction.Favorite to favorite).takeIf { !page.isFavorites },
                 (RowAction.Edit to getString(R.string.edit)).takeIf { profile.haveSettings() },
                 RowAction.UseAsExit to getString(R.string.proxies_use_as_exit),
+            ) + checks + listOf(
                 RowAction.Share to getString(R.string.share),
                 null to "",
                 RowAction.Delete to getString(R.string.delete),
@@ -1530,18 +1551,21 @@ open class ConfigurationFragment @JvmOverloads constructor(
             else -> listOfNotNull(
                 (RowAction.Favorite to favorite).takeIf { !page.isFavorites },
                 (RowAction.Edit to getString(R.string.edit)).takeIf { profile.haveSettings() },
+            ) + checks + listOf(
                 RowAction.Share to getString(R.string.share),
                 RowAction.Delete to getString(R.string.delete),
             )
         }
         val standard = getString(R.string.standard)
+        val universal = getString(R.string.sn_link)
         val share = buildList<Pair<String?, List<Pair<RowAction, String>>>> {
             // Rows with ⋮ keep Favorite there; a one-column card shows buttons instead, so its Share menu holds it.
             val buttons = page.layout == GroupLayout.CARDS && !proxies && !select
             if (buttons && !page.isFavorites) add(null to listOf(RowAction.Favorite to favorite))
+            if (buttons && checks.isNotEmpty()) add(null to checks)
             if (profile.haveLink()) {
-                add(getString(R.string.share_qr_nfc) to listOfNotNull((RowAction.StandardQr to standard).takeIf { profile.haveStandardLink() }, RowAction.UniversalQr to "SN Link"))
-                add(getString(R.string.action_export_clipboard) to listOfNotNull((RowAction.StandardCopy to standard).takeIf { profile.haveStandardLink() }, RowAction.UniversalCopy to "SN Link"))
+                add(getString(R.string.share_qr_nfc) to listOfNotNull((RowAction.StandardQr to standard).takeIf { profile.haveStandardLink() }, RowAction.UniversalQr to universal))
+                add(getString(R.string.action_export_clipboard) to listOfNotNull((RowAction.StandardCopy to standard).takeIf { profile.haveStandardLink() }, RowAction.UniversalCopy to universal))
             }
             // No config can be made of it, or none is exported (Tailcat's would carry the device key). A picker copies:
             // rebuilt by Android, it puts a new list in place of the one that asked, so a file picker's answer would find
@@ -1599,10 +1623,11 @@ open class ConfigurationFragment @JvmOverloads constructor(
     // Selects the profile, and connects with [connect]; one that can't be the selected profile (Tailcat) is never written.
     private fun selectProfile(profileId: Long, connect: Boolean = false) {
         val profile = profileById(profileId) ?: return
-        if (DnsSettings.local) return snackbar(R.string.dns_mode_return).show()
+        if (DnsSettings.selectedMode != DnsMode.PROFILE) return snackbar(R.string.dns_mode_return).show()
         if (!profile.isSelectable()) return snackbar(R.string.tailcat_not_selectable).show()
+        val resume = DnsSettings.protectingLocally
         runOnDefaultDispatcher {
-            if (DataStore.serviceState.canStop && runningGroupSelectsAutomatically(profile.groupId)) {
+            if (DataStore.serviceState.canStop && !DnsSettings.local && runningGroupSelectsAutomatically(profile.groupId)) {
                 onMainDispatcher { if (isAdded) snackbar(R.string.auto_select_active).show() }
                 return@runOnDefaultDispatcher
             }
@@ -1612,6 +1637,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
                 update = DataStore.selectedProxy != profileId
                 lastSelected = DataStore.selectedProxy
                 DataStore.selectedProxy = profileId
+                if (resume) NekoBox.resumeSelectedProfile(profileId)
             }
             // Before the lists show the new selection, so their Recent has it first.
             DataStore.rememberPick(profile.groupId, profileId)
@@ -1620,15 +1646,15 @@ open class ConfigurationFragment @JvmOverloads constructor(
             val announced = listOf(profile.displayName(), profile.displayAddress()).filter { it.isNotBlank() }.distinct().joinToString(", ")
             if (update) onMainDispatcher { if (isAdded) selectedAnnouncement = getString(R.string.profile_selected, announced) }
 
+            if (update) ProfileManager.postUpdate(lastSelected, noTraffic = true)
+            if (resume) return@runOnDefaultDispatcher
             if (connect && !DataStore.serviceState.started) {
-                if (update) ProfileManager.postUpdate(lastSelected, noTraffic = true)
                 onMainDispatcher { (activity as? MainActivity)?.startConnecting() }
             } else if (update) {
-                ProfileManager.postUpdate(lastSelected, noTraffic = true)
                 if (DataStore.serviceState.canStop) reload.send()
             } else if (!connect && NekoBox.isTv) {
                 if (DataStore.serviceState.started) {
-                    NekoBox.stopService()
+                    NekoBox.toggleService()
                 } else {
                     NekoBox.startService()
                 }
@@ -1704,6 +1730,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
                                 }
                         val proxies = mutableListOf<AbstractBean>()
                         var preview: ImportPreview? = null
+                        val report = ImportReport()
                         val skippedEntries = mutableListOf<String>()
                         if (fileName != null && fileName.endsWith(".zip")) {
                             // try parse wireguard zip (bounded per-entry + cumulative to stop
@@ -1737,7 +1764,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
                                 context.contentResolver.openInputStream(file)!!.use {
                                     it.readTextBounded()
                                 }
-                            RawUpdater.parseImport(fileText, fileName ?: "")?.let { parsed ->
+                            RawUpdater.parseImport(fileText, fileName ?: "", report)?.let { parsed ->
                                 proxies.addAll(parsed.proxies)
                                 preview = ImportPreview.of(parsed)
                             }
@@ -1754,7 +1781,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
                         }
                         if (proxies.isEmpty()) {
                             onMainDispatcher {
-                                if (isAdded) snackbar(getString(R.string.no_proxies_found_in_file)).show()
+                                if (isAdded) snackbar(report.reasons.firstOrNull() ?: getString(R.string.no_proxies_found_in_file)).show()
                             }
                         } else {
                             confirmImport(preview, proxies)
@@ -2506,6 +2533,7 @@ open class ConfigurationFragment @JvmOverloads constructor(
 
 /** What Home's dialogs ask: each kind with what it needs to answer. */
 private sealed interface HomeDialog {
+    class CheckProfile(val profile: ProxyEntity, val speed: Boolean) : HomeDialog
     class Choice(val title: String, val rows: List<ChoiceRow>, val checked: Int, val onPick: (Int) -> Unit) : HomeDialog
     class Confirm(val title: String?, val message: String, val confirm: String, val onConfirm: () -> Unit) : HomeDialog
     class Message(val text: String) : HomeDialog

@@ -49,7 +49,6 @@ import xyz.nekobyte.nekobox.fmt.tailscale.buildSingBoxEndpointTailscaleBean
 import xyz.nekobyte.nekobox.fmt.tuic.TuicBean
 import xyz.nekobyte.nekobox.fmt.tuic.buildSingBoxOutboundTuicBean
 import xyz.nekobyte.nekobox.fmt.v2ray.StandardV2RayBean
-import xyz.nekobyte.nekobox.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
 import xyz.nekobyte.nekobox.fmt.wireguard.BaseWireGuardBean
 import xyz.nekobyte.nekobox.fmt.wireguard.WireGuardBean
 import xyz.nekobyte.nekobox.fmt.wireguard.WireGuardDnsMode
@@ -166,21 +165,8 @@ internal fun parseDnsHosts(value: String): Map<String, List<String>> {
     return hosts.mapValues { (_, addresses) -> addresses.distinct() }
 }
 
-// Extract the server hostname for a bean (ConfigBean stores its address inside the parsed
-// JSON "server" field). Falls back to bean.serverAddress when the JSON has no usable "server"
-// so custom-resolver host mapping is preserved for those configs.
-private fun serverHostOf(bean: AbstractBean): String? {
-    val fallback = bean.serverAddress?.takeIf { it.isNotBlank() }
-    if (bean is ConfigBean) {
-        return try {
-            val map = gson.fromJson(bean.config, mutableMapOf<String, Any>().javaClass)
-            map["server"]?.toString()?.takeIf { it.isNotBlank() } ?: fallback
-        } catch (_: Exception) {
-            fallback
-        }
-    }
-    return fallback
-}
+// The generated outbounds already contain the normalized server names, including those from Xray JSON.
+private class HopServers(val outbound: SingBoxOption, val server: String?, val download: String?, val nativeSplit: Boolean)
 
 const val TAG_MIXED = "mixed-in"
 
@@ -202,12 +188,11 @@ private const val TAILCAT_FAKEIP6_ONLY = "fc00::/126"
 // Outbounds whose TLS handshake the core cannot split: QUIC carries its own, and naive refuses the option.
 private val UNFRAGMENTED_TLS_TYPES = setOf("hysteria", "hysteria2", "tuic", "juicity", "naive")
 
-// Mirrors libcore/box_include.go, except the legacy DNS type rejected by the core decoder and "tailcat", which only
-// Tailcat profiles build.
+// Xray types are assigned only after validation, never by a custom outbound. Tailcat has its own builder.
 private val coreOutboundTypes = setOf(
     "direct", "block", "selector", "urltest", "socks", "http", "shadowsocks", "shadowsocksr",
     "vmess", "trojan", "tor", "ssh", "shadowtls", "vless", "anytls", "snell",
-    "tuic", "hysteria2", "juicity", "wireguard", "amneziawg",
+    "tuic", "hysteria2", "juicity", "wireguard", "amneziawg", "trusttunnel",
 )
 
 /**
@@ -344,6 +329,8 @@ class ConfigBuildResult(
     val wireGuardIdentities: WireGuardIdentities = WireGuardIdentities.NONE,
     // Profile id -> its path as built, for every profile the config runs on its own tag; none in a full custom config.
     val paths: Map<Long, PathSnapshot> = emptyMap(),
+    val advancedSelection: Boolean = false,
+    val engineSummaries: Map<Long, String> = emptyMap(),
 ) {
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 
@@ -372,6 +359,8 @@ class ConfigBuildResult(
      */
     fun wireGuardPath(profileId: Long): List<WireGuardInstance>? = paths[profileId]?.takeUnless { it.defaultRoute || it.fingerprint == null }?.tags?.distinct()?.filter { it in wireGuardIdentities.byTag }?.map { WireGuardInstance(it, profileId) }
 }
+
+private val resolverFields = listOf("domain_resolver", "xray_download_resolver")
 
 private fun String.isAscii() = all { it.code < 128 }
 
@@ -519,14 +508,15 @@ internal fun effectivePath(config: ConfigIndex, tags: List<String>, plugins: Map
             }
         }
         // A resolver of the hop's own JSON is on both sides and not told from the builder's: its effect is not read.
-        if (config.customized(tag, "domain_resolver")) return null
-        val resolver = hop.remove("domain_resolver")
-        val built = resolver == config.builtOutbounds[tag]?.get("domain_resolver")
-        if (resolver != null && !(built && detour != null)) {
+        for (field in resolverFields) {
+            if (config.customized(tag, field)) return null
+            val resolver = hop.remove(field) ?: continue
+            val built = resolver == config.builtOutbounds[tag]?.get(field)
+            if (built && detour != null) continue
             val options = resolver as? JsonObject ?: JsonObject().apply { add("server", resolver) }
             val server = (options["server"] as? JsonPrimitive)?.takeIf { it.isString } ?: return null
             val definition = dnsServerDefinition(dnsServers, server.asString, emptySet()) ?: return null
-            hop.add("domain_resolver", if (built) definition else options.deepCopy().apply { add("server", definition) })
+            hop.add(field, if (built) definition else options.deepCopy().apply { add("server", definition) })
         }
         path.add(hop)
     }
@@ -618,15 +608,21 @@ fun buildConfig(
     reportHosts: List<String> = Telemetry.reportHosts(),
     ipv6Mode: Int = if (forTest) IPv6Mode.ENABLE else DataStore.ipv6Mode,
     bypassLan: Boolean = DataStore.bypassLan,
+    engine: String = DataStore.proxyEngine,
 ): ConfigBuildResult {
     require(proxy.canBuild()) {
         NekoBox.application.getString(if (proxy.isHysteria1()) R.string.hysteria1_retired else R.string.profile_unsupported)
     }
     // Every way of selecting a profile ends here; a test of the profile alone still builds it.
     require(forTest || proxy.isSelectable()) { NekoBox.application.getString(R.string.tailcat_not_selectable) }
+    val lookupCache = BuildLookupCache()
+    val group = lookupCache.group(proxy.groupId)
+    val buildSelector = !forTest && group?.isSelector == true && !forExport
+    val policy = if (buildSelector) SelectionPolicy.load(group) else null
     if (proxy.type == TYPE_CONFIG) {
         val bean = proxy.requireBean() as ConfigBean
         if (bean.type == 0) {
+            require(policy?.filtered != true) { NekoBox.application.getString(R.string.selection_custom_config) }
             // What the app cannot read it refuses rather than forward unchecked; the core would refuse it too.
             val tree = requireNotNull(runCatching { JsonParser.parseString(bean.config) }.getOrNull()) { "Custom configuration is not valid JSON" }
             requireNoTailcatOutside(BuildConfig.DEBUG, tree)
@@ -656,6 +652,11 @@ fun buildConfig(
         }
     }
 
+    // Probes skip the global merge but must choose the same engine as the service.
+    val globalCustomConfig = DataStore.globalCustomConfig
+    val profileCustomConfig = proxy.requireBean().customConfigJson!!
+    val customRoot = globalCustomConfig.isNotBlank() || profileCustomConfig.isNotBlank()
+    val fallbackReasons = hashMapOf<String, Int>()
     val trafficMap = HashMap<String, List<ProxyEntity>>()
     val tagMap = HashMap<Long, String>()
     val globalOutbounds = HashMap<Long, String>()
@@ -666,8 +667,6 @@ fun buildConfig(
     val joinNebula = !forTest && !forExport && DataStore.nebulaEnabled && DataStore.nebulaConfig.isNotBlank()
     val readableNames = mutableSetOf(TAG_DIRECT, TAG_BYPASS, TAG_BLOCK, TAG_MIXED, TAG_PROXY)
     if (joinNebula) readableNames += TAG_NEBULA
-    val lookupCache = BuildLookupCache()
-    val group = lookupCache.group(proxy.groupId)
 
     fun readableTag(name_: String, changes: ChainBuildChanges): String {
         var name = name_
@@ -700,11 +699,12 @@ fun buildConfig(
         } else {
             ProfileDatabase.proxyDao.getEntities(
                 extraRules.mapNotNull { rule ->
-                    rule.outbound.takeIf { it > 0 && it != proxy.id && it !in tailcatById }
+                    // An explicit rule can target a profile excluded from an automatic pool, including the starting one.
+                    rule.outbound.takeIf { it > 0 && (it != proxy.id || policy != null) && it !in tailcatById }
                 }.toHashSet().toList(),
             ).associateBy { it.id }
         }
-    val buildSelector = !forTest && group?.isSelector == true && !forExport
+    require(policy?.filtered != true || !customRoot) { NekoBox.application.getString(R.string.selection_custom_config) }
     // A Tailscale node has one saved identity, so one config can run one instance of a profile.
     // Every selector member would get its own copy of a Tailscale landing proxy (each with a
     // different detour).
@@ -808,7 +808,7 @@ fun buildConfig(
     val routeRuleSets = mutableListOf<RuleSet>()
     val dnsServers = mutableListOf<DNSServerOptions>()
     val dnsRules = mutableListOf<DNSRule_DefaultOptions>()
-    val outboundHosts = linkedMapOf<SingBoxOption, String?>()
+    val outboundHosts = linkedMapOf<String, HopServers>()
     val mappingResolvers = linkedMapOf<Rule_DefaultOptions, String?>()
     val directStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-direct"), ipv6Mode)
     val tailcatSidecars = LinkedHashMap<Long, ConfigBuildResult.TailcatSidecar>()
@@ -1074,50 +1074,6 @@ fun buildConfig(
                 if (index == profileList.lastIndex) {
                     needGlobal = true
                     tagOut = "g-" + proxyEntity.id
-                    serverHostOf(proxyEntity.requireBean())?.let { changes.add(bypassDNSHosts, it) }
-
-                    // Per-subscription custom resolver (#71). The resolver belongs to the
-                    // subscription that owns this chain (entity.groupId), not necessarily the
-                    // last hop's group (a front/landing proxy may come from another group).
-                    // We record the server hostnames of the chain hops that belong to that
-                    // same subscription, so the resolver is scoped to its own servers only.
-                    // Tests and lookups use it too, so they reach the address the connection would.
-                    val ownerGid = entity.groupId
-                    val ownerGroup = lookupCache.group(ownerGid)
-                    val resolver = ownerGroup
-                        ?.takeIf { it.type == GroupType.SUBSCRIPTION }
-                        ?.subscription?.customDnsResolver
-                        ?.let { sanitizeDnsEntry(it) }
-                        ?.takeIf { it.isNotBlank() }
-
-                    if (resolver != null) {
-                        // Record hosts of every chain hop owned by this subscription.
-                        profileList.forEach { hop ->
-                            if (hop.groupId == ownerGid) {
-                                val host = serverHostOf(hop.requireBean())
-                                if (host != null && !host.isIpAddress()) {
-                                    changes.put(perGroupResolver, ownerGid, resolver)
-                                    changes.add(perGroupServerHosts, ownerGid, host)
-                                    changes.add(hostResolvers, host, resolver)
-                                }
-                            } else {
-                                // hop from another (non-custom) group sharing this chain
-                                val host = serverHostOf(hop.requireBean())
-                                if (host != null && !host.isIpAddress()) {
-                                    changes.add(nonCustomFinalHosts, host)
-                                }
-                            }
-                        }
-                    } else {
-                        // No custom resolver for this chain: none of its hosts (any hop)
-                        // must be hijacked by another subscription's resolver.
-                        profileList.forEach { hop ->
-                            val host = serverHostOf(hop.requireBean())
-                            if (host != null && !host.isIpAddress()) {
-                                changes.add(nonCustomFinalHosts, host)
-                            }
-                        }
-                    }
                 }
 
                 if (index == 0) {
@@ -1181,13 +1137,15 @@ fun buildConfig(
                     // internal outbound
 
                     currentOutbound = when (bean) {
-                        is ConfigBean -> CustomSingBoxOption(bean.config) as SingBoxOption
+                        is ConfigBean -> bean.configuredHop(needGlobal, customRoot)
 
                         is ShadowTLSBean -> // before StandardV2RayBean
                             buildSingBoxOutboundShadowTLSBean(bean)
 
                         is StandardV2RayBean -> // http/trojan/vmess/vless
-                            buildSingBoxOutboundStandardV2RayBean(bean)
+                            bean.buildProxyOutbound(engine, customRoot, needGlobal && DataStore.enableTLSFragment, forExport) { reason ->
+                                changes.put(fallbackReasons, tagOut, reason)
+                            }
 
                         is HysteriaBean ->
                             buildSingBoxOutboundHysteriaBean(bean)
@@ -1244,6 +1202,12 @@ fun buildConfig(
                     // segments, REALITY's too.
                     if (needGlobal && DataStore.enableTLSFragment) {
                         val tree = SingBoxOptions.toJsonTree(currentOutbound).asJsonObject
+                        val stream = tree["xray_stream"] as? JsonObject
+                        if (stream != null) {
+                            stream.addTlsFragment()
+                            stream.xhttpDownload()?.addTlsFragment()
+                            currentOutbound._hack_config_map["xray_stream"] = stream
+                        }
                         val enabled = tree.get("tls")?.takeIf { it.isJsonObject }?.asJsonObject?.get("enabled")
                         val tlsEnabled = enabled?.isJsonPrimitive == true &&
                             enabled.asJsonPrimitive.isBoolean &&
@@ -1265,18 +1229,9 @@ fun buildConfig(
                     } catch (_: Exception) {
                     }
 
-                    // Keep chain server lookups off the proxy's DNS path.
-                    pastEntity?.requireBean()?.apply {
-                        // don't loopback
-                        if (defaultServerDomainStrategy != "" && !serverAddress!!.isIpAddress()) {
-                            domainListDNSDirectForce.add("full:$serverAddress")
-                        }
-                    }
-                    changes.put(outboundHosts, this, serverHostOf(bean))
-
                     _hack_config_map["tag"] = tagOut
 
-                    _hack_custom_config = bean.customOutboundJson
+                    if (_hack_custom_config == null) _hack_custom_config = bean.customOutboundJson
                     val ownJson = listOfNotNull((bean as? ConfigBean)?.config, bean.customOutboundJson).filter { it.isNotBlank() }
                     if (ownJson.isNotEmpty()) {
                         // A name outside ASCII may fold to any field: it counts as one that cannot be read.
@@ -1318,7 +1273,7 @@ fun buildConfig(
                                         inbound = listOf(pastInboundTag)
                                         action = "resolve"
                                         strategy = if (forTest) null else defaultServerDomainStrategy
-                                        changes.put(mappingResolvers, this, serverHostOf(bean))
+                                        changes.put(mappingResolvers, this, bean.serverAddress)
                                     },
                                 )
                                 routeRules.add(
@@ -1339,13 +1294,21 @@ fun buildConfig(
             }
 
             // Parse custom JSON before committing the chain, so malformed rule targets can be blocked.
-            chainOutbounds.forEach { outbound ->
+            chainOutbounds.forEachIndexed { index, outbound ->
                 val json = SingBoxOptions.toJsonTree(outbound)
                 fun stringField(key: String) = json[key]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
                 val port = json["server_port"]
-                val types = if (outbound is Endpoint) setOf("wireguard", "tailscale") else coreOutboundTypes
+                val type = stringField("type")
+                val hop = profileList[index].requireBean()
+                val types = when {
+                    hop is ConfigBean && hop.type == 2 -> nativeXrayTypes
+                    outbound is Outbound && outbound.type in nativeXrayTypes -> setOf(outbound.type)
+                    outbound is Endpoint -> tunnelEndpointTypes + setOf("wireguard", "tailscale")
+                    else -> coreOutboundTypes
+                }
                 require(
-                    stringField("type") in types &&
+                    type in types &&
+                        (type != "trusttunnel" || (outbound is CustomSingBoxOption && outbound.getBasicMap()["type"] == type)) &&
                         stringField("tag") == outbound._hack_config_map["tag"] &&
                         (!json.has("server") || !stringField("server").isNullOrBlank()) &&
                         (
@@ -1355,6 +1318,39 @@ fun buildConfig(
                                 )
                             ),
                 ) { NekoBox.application.getString(R.string.route_proxy_invalid, entity.displayName()) }
+                val server = if (hop is ConfigBean) stringField("server") ?: hop.serverAddress else hop.serverAddress
+                val host = if (type == "openconnect" && server != null) openConnectHost(server) else server
+                val nativeDownload = if (type in nativeXrayTypes) (json["xray_stream"] as? JsonObject)?.xhttpDownload() else null
+                val transport = json["transport"] as? JsonObject
+                val download = nativeDownload?.get("address") ?: (transport?.get("download") as? JsonObject)?.get("server")
+                val downloadHost = (download as? JsonPrimitive)?.takeIf { it.isString }?.asString
+                changes.put(outboundHosts, chainTags[index], HopServers(outbound, host, downloadHost, nativeDownload != null))
+            }
+
+            // Reused first hops still participate in resolver conflicts. Collect both legs before choosing
+            // any resolver so a shared hostname never inherits a different subscription's DNS server.
+            val owner = lookupCache.group(entity.groupId)
+            val resolver = owner?.takeIf { it.type == GroupType.SUBSCRIPTION }
+                ?.subscription?.customDnsResolver?.let(::sanitizeDnsEntry)?.takeIf { it.isNotBlank() }
+            fun recordHost(index: Int, host: String?) {
+                if (host.isNullOrBlank() || host.isIpAddress()) return
+                if (index == profileList.lastIndex) {
+                    changes.add(bypassDNSHosts, host)
+                } else if (defaultServerDomainStrategy != "") {
+                    domainListDNSDirectForce.add("full:$host")
+                }
+                if (resolver != null && profileList[index].groupId == entity.groupId) {
+                    changes.put(perGroupResolver, entity.groupId, resolver)
+                    changes.add(perGroupServerHosts, entity.groupId, host)
+                    changes.add(hostResolvers, host, resolver)
+                } else {
+                    changes.add(nonCustomFinalHosts, host)
+                }
+            }
+            chainTags.forEachIndexed { index, tag ->
+                val servers = outboundHosts.getValue(tag)
+                recordHost(index, servers.server)
+                recordHost(index, servers.download)
             }
             trafficMap[chainTagOut] = chainTraffic
             pathParts[entity.id] = PathParts(entity, profileList, chainTags)
@@ -1437,8 +1433,16 @@ fun buildConfig(
         // build outbounds
         if (buildSelector) {
             // A Tailcat profile is no group's choice: it serves its own apps beside whatever the group picks.
-            val list = ProfileDatabase.proxyDao.getByGroup(group.id).filter { it.canBuild() && it.isSelectable() }
-            list.forEach { member ->
+            val tiers = policy?.tiers(group, lookupCache::group) ?: listOf(ProfileDatabase.proxyDao.getByGroup(group.id).filter { it.canBuild() && it.isSelectable() })
+            if (policy != null) {
+                for (tier in tiers) {
+                    val source = tier.firstOrNull()?.let { lookupCache.group(it.groupId) } ?: continue
+                    require(source.landingProxy.let(lookupCache::proxy)?.requireBean() !is TailscaleBean) {
+                        NekoBox.application.getString(R.string.tailscale_selector_landing)
+                    }
+                }
+            }
+            tiers.flatten().forEach { member ->
                 val tag = buildChainOrSkip(member.id, member, true) ?: return@forEach
                 val holder = tagHolders.put(tag, member)
                 tagMap[member.id] = when {
@@ -1454,7 +1458,18 @@ fun buildConfig(
             val memberTags = tagMap.values.toList()
             outbounds.add(
                 0,
-                if (group.autoSelect) {
+                if (policy != null) {
+                    require(memberTags.isNotEmpty()) { NekoBox.application.getString(R.string.selection_no_servers) }
+                    val priority = tiers.map { tier -> tier.mapNotNull { tagMap[it.id] } }.filter { it.isNotEmpty() }
+                    Outbound_URLTestOptions().apply {
+                        type = "auto-selector"
+                        tag = TAG_PROXY
+                        url = DataStore.connectionTestURL
+                        this.outbounds = priority.flatten()
+                        _hack_config_map["tiers"] = priority
+                        _hack_config_map["balance"] = policy.balance
+                    }
+                } else if (group.autoSelect) {
                     // sing-box urltest does the health checks, failover and recovery; its defaults
                     // (3 min probe interval, 50 ms tolerance, 30 min idle timeout) already limit
                     // probing and stop the group flapping between near-equal members.
@@ -1557,7 +1572,8 @@ fun buildConfig(
         // to the endpoint that knows them, even when another outbound is the final one. The exit
         // node's default route is not a preferred route, so ordinary traffic is unaffected. Added
         // after the user's rules so an explicit block or detour of such an address still wins.
-        val endpointTags = endpointList.map { it._hack_config_map["tag"] as String }
+        // A VPN server cannot grant itself routes by advertising a network.
+        val endpointTags = endpointList.filter { it is Endpoint_TailscaleOptions || it is Endpoint_NebulaOptions }.map { it._hack_config_map["tag"] as String }
         val tailscaleTags = endpointList.filterIsInstance<Endpoint_TailscaleOptions>().map { it._hack_config_map["tag"] as String }
         fun addTailnetRouteRules() {
             endpointTags.forEach { tag ->
@@ -2024,12 +2040,24 @@ fun buildConfig(
             }
             return "dns-direct"
         }
-        outboundHosts.forEach { (outbound, host) ->
-            val strategy = if (forTest) null else SingBoxOptionsUtil.domainStrategy("server")
+        val strategy = if (forTest) null else SingBoxOptionsUtil.domainStrategy("server")
+        val serverStrategy = strategy?.takeIf { it.isNotEmpty() } ?: directStrategy
+        outboundHosts.values.forEach { servers ->
+            val options = servers.outbound._hack_config_map
             // A chain with as-is resolution must still pass hostnames to its next hop.
-            val detour = outbound._hack_config_map["detour"]
-            if (detour == null || !strategy.isNullOrEmpty()) {
-                outbound._hack_config_map["domain_resolver"] = dnsResolver(resolverFor(host), strategy?.takeIf { it.isNotEmpty() } ?: directStrategy).asMap()
+            if (options["detour"] == null || !strategy.isNullOrEmpty()) {
+                val primary = resolverFor(servers.server)
+                val secondary = servers.download?.takeUnless { it.isIpAddress() }?.let(::resolverFor)
+                // A sing-box XHTTP transport reuses its dialer. Never send a shared second host to a private resolver.
+                val common = when {
+                    servers.nativeSplit || secondary == null || secondary == primary -> primary
+                    servers.server?.isIpAddress() == true -> secondary
+                    else -> "dns-direct"
+                }
+                options["domain_resolver"] = dnsResolver(common, serverStrategy).asMap()
+                if (servers.nativeSplit && secondary != null) {
+                    options["xray_download_resolver"] = dnsResolver(secondary, serverStrategy).asMap()
+                }
             }
         }
         mappingResolvers.forEach { (rule, host) -> rule.server = resolverFor(host) }
@@ -2060,8 +2088,8 @@ fun buildConfig(
         val configTree = SingBoxOptions.toJsonTree(it)
         val built = configTree.asJsonObject.deepCopy()
         // Merged into the finished tree: on the root option it would shift arrays before their items' own settings apply.
-        if (!forTest) Util.mergeJsonElement(configTree, DataStore.globalCustomConfig)
-        Util.mergeJsonElement(configTree, proxy.requireBean().customConfigJson!!)
+        if (!forTest) Util.mergeJsonElement(configTree, globalCustomConfig)
+        Util.mergeJsonElement(configTree, profileCustomConfig)
         // The outbounds buildTailcat made, by their tags: a custom outbound of that type is no profile's.
         val tailcatOutbounds = built.getAsJsonArray("outbounds").map { it.asJsonObject }.filter { it["type"]?.asString == "tailcat" && it["tag"]?.asString in tailcatTags.values }
         if (tailcatProfiles.isNotEmpty()) {
@@ -2080,6 +2108,13 @@ fun buildConfig(
         requireNoTailcatOutside(BuildConfig.DEBUG, configTree, tailcatOutbounds)
         val config = SingBoxOptions.treeToJson(configTree)
         val identities = wireGuardIdentities(config)
+        if (!forTest && !forExport) {
+            pathParts[proxy.id]?.tags?.firstNotNullOfOrNull(fallbackReasons::get)?.let { reason ->
+                val app = NekoBox.application
+                buildNotice(app.getString(R.string.xray_incompatible, proxy.displayName(), app.getString(reason)))
+            }
+        }
+        val index = ConfigIndex(configTree.asJsonObject, built, hopCustomFields)
         ConfigBuildResult(
             config,
             externalIndexMap,
@@ -2102,8 +2137,16 @@ fun buildConfig(
                 emptyList()
             },
             tailcatUids = tailcatUids,
+            advancedSelection = policy != null,
             wireGuardIdentities = identities,
-            paths = ConfigIndex(configTree.asJsonObject, built, hopCustomFields).let { index -> pathParts.mapValues { (id, parts) -> parts.snapshot(identities, index, tagMap[id], pluginHops, forTest && id == proxy.id) } },
+            paths = pathParts.mapValues { (id, parts) -> parts.snapshot(identities, index, tagMap[id], pluginHops, forTest && id == proxy.id) },
+            engineSummaries = if (forExport || forTest) {
+                emptyMap()
+            } else {
+                buildMap {
+                    pathParts.forEach { (id, parts) -> index.engineSummary(parts.tags, fallbackReasons)?.let { put(id, it) } }
+                }
+            },
         )
     }
 }

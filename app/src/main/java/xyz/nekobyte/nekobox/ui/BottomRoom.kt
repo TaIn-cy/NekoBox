@@ -2,8 +2,6 @@ package xyz.nekobyte.nekobox.ui
 
 import android.content.Context
 import android.text.format.Formatter
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,6 +30,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -80,10 +77,13 @@ import androidx.lifecycle.withStarted
 import com.google.android.material.elevation.ElevationOverlayProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import xyz.nekobyte.nekobox.Key
+import xyz.nekobyte.nekobox.NekoBox
 import xyz.nekobyte.nekobox.R
 import xyz.nekobyte.nekobox.bg.BaseService
 import xyz.nekobyte.nekobox.bg.localTitle
 import xyz.nekobyte.nekobox.database.DataStore
+import xyz.nekobyte.nekobox.dns.DnsMode
 import xyz.nekobyte.nekobox.dns.DnsSettings
 import xyz.nekobyte.nekobox.ktx.Logs
 import xyz.nekobyte.nekobox.ktx.getColorAttr
@@ -91,10 +91,12 @@ import xyz.nekobyte.nekobox.ktx.onMainDispatcher
 import xyz.nekobyte.nekobox.ktx.readableMessage
 import xyz.nekobyte.nekobox.ktx.resolveStyle
 import xyz.nekobyte.nekobox.ktx.runOnDefaultDispatcher
+import xyz.nekobyte.nekobox.ui.compose.ConfirmDialog
 import xyz.nekobyte.nekobox.ui.compose.GlassExport
 import xyz.nekobyte.nekobox.ui.compose.GlassHost
 import xyz.nekobyte.nekobox.ui.compose.glassBand
 import xyz.nekobyte.nekobox.ui.compose.glassPane
+import xyz.nekobyte.nekobox.ui.compose.pressSwell
 import xyz.nekobyte.nekobox.ui.compose.rememberGlassExport
 import xyz.nekobyte.nekobox.widget.OrbView
 import xyz.nekobyte.nekobox.widget.glass.Glass
@@ -137,6 +139,7 @@ class BottomRoomState(private val activity: MainActivity) {
     internal var status by mutableStateOf(AnnotatedString(""))
         private set
     private var testing = false
+    private var filtering = false
 
     // As placed, in the window: the stats bar's top and how far it is slid away, the connect button's top and whether
     // it shows.
@@ -157,6 +160,7 @@ class BottomRoomState(private val activity: MainActivity) {
     var onPlaced: () -> Unit = {}
 
     internal var orb: OrbView? = null
+    internal val orbState get() = if (state.canStop && DnsSettings.protectingLocally) BaseService.State.Stopped else state
 
     fun showStats() {
         statsDismissed = false
@@ -170,21 +174,14 @@ class BottomRoomState(private val activity: MainActivity) {
         this.state = state
         orbScroll.reset()
         orb?.showing = orbShown
-        orb?.show(state, animate, failure)
+        orb?.show(orbState, animate, failure)
         fun whenStarted(what: () -> Unit) = activity.lifecycleScope.launch {
             delay(100L)
-            activity.withStarted { what() }
+            activity.withStarted { if (this@BottomRoomState.state == state) what() }
         }
         if (state == BaseService.State.Connected) {
-            whenStarted {
-                if (statsAllowed) showStats()
-                // "Connected," in green; the "tap to check connection" hint in detail color.
-                status = if (DnsSettings.local) {
-                    oneTone(DnsSettings.mode.localTitle(), R.attr.statusConnectedColor)
-                } else {
-                    twoTone(activity.getText(R.string.vpn_connected), ',', R.attr.statusConnectedColor, R.attr.statusDetailColor)
-                }
-            }
+            refreshConnectedStatus(filtered = false)
+            whenStarted { if (statsAllowed) showStats() }
         } else {
             whenStarted { hideStats() }
             updateSpeed(0, 0)
@@ -206,6 +203,25 @@ class BottomRoomState(private val activity: MainActivity) {
         }
     }
 
+    internal fun refreshConnectedStatus(filtered: Boolean = filtering) {
+        if (!state.connected) return
+        filtering = filtered
+        val mode = DnsSettings.mode
+        val title = when {
+            mode != DnsMode.PROFILE -> mode.localTitle()
+
+            // The service formats the running profile's title, including DNS filtering only when applied.
+            filtered -> runCatching { activity.connection.service?.profileName }.getOrNull()
+
+            else -> null
+        }
+        status = if (title != null) {
+            oneTone(title, R.attr.statusConnectedColor)
+        } else {
+            twoTone(activity.getText(R.string.vpn_connected), ',', R.attr.statusConnectedColor, R.attr.statusDetailColor)
+        }
+    }
+
     // The arrows are for the eye; a screen reader says what each number is.
     fun updateSpeed(txRate: Long, rxRate: Long) {
         val up = activity.getString(R.string.speed, Formatter.formatFileSize(activity, txRate))
@@ -218,7 +234,7 @@ class BottomRoomState(private val activity: MainActivity) {
 
     /** Checks the connection, once at a time, and shows the result as the status. */
     fun testConnection() {
-        if (testing) return
+        if (testing || !state.connected || DnsSettings.local) return
         testing = true
         status = oneTone(activity.getText(R.string.connection_test_testing), R.attr.statusTestingColor)
         runOnDefaultDispatcher {
@@ -226,6 +242,7 @@ class BottomRoomState(private val activity: MainActivity) {
                 val elapsed = activity.urlTest()
                 onMainDispatcher {
                     testing = false
+                    if (!state.connected || DnsSettings.local) return@onMainDispatcher
                     val text = activity.getString(if (DataStore.connectionTestURL.startsWith("https://")) R.string.connection_test_available else R.string.connection_test_available_http, elapsed)
                     // "Success:" in green; the handshake detail in detail color.
                     status = twoTone(text, ':', R.attr.statusConnectedColor, R.attr.statusDetailColor)
@@ -234,6 +251,7 @@ class BottomRoomState(private val activity: MainActivity) {
                 Logs.w(e.toString())
                 onMainDispatcher {
                     testing = false
+                    if (!state.connected || DnsSettings.local) return@onMainDispatcher
                     status = oneTone(activity.getText(R.string.connection_test_testing), R.attr.statusTestingColor)
                     activity.snackbar(activity.getString(R.string.connection_test_error, e.readableMessage)).show()
                 }
@@ -331,23 +349,36 @@ internal fun shownDockTop(bottom: Float, statsTop: Float, statsSlide: Float, orb
 
 @Composable
 private fun StatsBar(room: BottomRoomState, glass: GlassHost?, export: GlassExport?, nav: Dp, cradle: () -> Float, modifier: Modifier) {
-    val connected = room.state == BaseService.State.Connected && !DnsSettings.local
+    val mode by remember { DataStore.configurationStore.flow(DnsSettings.MODE) { DnsSettings.selectedMode } }.collectAsState(DnsSettings.selectedMode)
+    val protecting by DnsSettings.protectionState.collectAsState()
+    val localVpn = room.state.connected && protecting
     val inset = CAPSULE_INSET
-    val check = stringResource(R.string.connection_check)
     val interaction = remember { MutableInteractionSource() }
-    // The whole bar takes the touch, as the View bar did: connected, a tap checks the connection; otherwise it does nothing.
     val tap = when {
         room.statsHidden -> Modifier.clearAndSetSemantics {}
-        connected -> Modifier.clickable(interaction, indication = null, onClickLabel = check) { room.testConnection() }
+
+        localVpn -> {
+            var confirm by remember { mutableStateOf(false) }
+            val stop = stringResource(R.string.dns_protection_stop)
+            if (confirm) {
+                ConfirmDialog(stop, stringResource(R.string.dns_protection_stop_hint), stringResource(R.string.stop), { confirm = false }) {
+                    NekoBox.stopLocalProtection()
+                }
+            }
+            Modifier.clickable(interaction, indication = null, onClickLabel = stop) { confirm = true }
+        }
+
+        room.state.connected && mode == DnsMode.PROFILE -> Modifier.clickable(interaction, indication = null, onClickLabel = stringResource(R.string.connection_check)) { room.testConnection() }
+
         else -> Modifier
     }
     Tooltip(room.status.text, modifier, enabled = !room.statsHidden) {
-        StatsBarContent(room, glass, export, nav, cradle, inset, Modifier.fillMaxWidth().then(tap).testTag(STATS))
+        StatsBarContent(room, glass, export, nav, cradle, inset, localVpn, Modifier.fillMaxWidth().then(tap).testTag(STATS))
     }
 }
 
 @Composable
-private fun StatsBarContent(room: BottomRoomState, glass: GlassHost?, export: GlassExport?, nav: Dp, cradle: () -> Float, inset: Dp, modifier: Modifier) {
+private fun StatsBarContent(room: BottomRoomState, glass: GlassHost?, export: GlassExport?, nav: Dp, cradle: () -> Float, inset: Dp, localVpn: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     Box(modifier) {
         if (glass != null) {
@@ -360,11 +391,14 @@ private fun StatsBarContent(room: BottomRoomState, glass: GlassHost?, export: Gl
         }
         // With glass the words keep clear of the capsule's round ends.
         val side = BAR_PADDING + if (glass != null) inset * 2 else 0.dp
-        Column(Modifier.padding(bottom = nav).heightIn(min = BAR_HEIGHT).padding(start = side, end = side, top = 16.dp, bottom = 16.dp)) {
+        val top = if (localVpn) ORB_SIZE - RISE + CRADLE_MARGIN else 16.dp
+        Column(Modifier.padding(bottom = nav).heightIn(min = BAR_HEIGHT).padding(start = side, end = side, top = top, bottom = 16.dp)) {
             val speed = remember(context) { Color(context.getColorAttr(R.attr.speedTextColor)) }
             val line = TextStyle(fontSize = 14.sp, color = speed, platformStyle = PlatformTextStyle(includeFontPadding = true))
-            Text(room.tx, Modifier.semantics { contentDescription = room.txDescription }, style = line, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(room.rx, Modifier.semantics { contentDescription = room.rxDescription }, style = line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!localVpn) {
+                Text(room.tx, Modifier.semantics { contentDescription = room.txDescription }, style = line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(room.rx, Modifier.semantics { contentDescription = room.rxDescription }, style = line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             // A new status, such as a test result, fades in; the words are right from the first frame.
             val fade = remember { Animatable(1f) }
             val words = room.status.text
@@ -379,9 +413,10 @@ private fun StatsBarContent(room: BottomRoomState, glass: GlassHost?, export: Gl
                 room.status,
                 Modifier.graphicsLayer { alpha = fade.value }.semantics { liveRegion = LiveRegionMode.Polite },
                 style = TextStyle(fontSize = 16.sp, platformStyle = PlatformTextStyle(includeFontPadding = true)),
-                maxLines = 1,
+                maxLines = if (localVpn) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (localVpn) Text(stringResource(R.string.dns_protection_stop_tap), style = line)
         }
     }
 }
@@ -390,16 +425,18 @@ private fun StatsBarContent(room: BottomRoomState, glass: GlassHost?, export: Gl
 private fun Orb(room: BottomRoomState, glass: GlassHost?, over: GlassExport?, scale: () -> Float, onConnect: () -> Unit) {
     val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    // In: a quick swell that overshoots like a drop; out: an easy settle, as the glass buttons press.
-    val press by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        if (pressed) tween(240, easing = { OVERSHOOT.getInterpolation(it) }) else tween(360, easing = { DECELERATE.getInterpolation(it) }),
-        label = "press",
-    )
+    val press by interaction.pressSwell()
     val state = room.state
-    val enabled = state.canStop || state == BaseService.State.Stopped
-    val description = stringResource(if (state.canStop) R.string.stop else R.string.connect)
+    val protectingLocally by DnsSettings.protectionState.collectAsState()
+    val keepProtection by remember { DataStore.configurationStore.flow(DnsSettings.KEEP_PROTECTION) { DnsSettings.keepProtection } }.collectAsState(DnsSettings.keepProtection)
+    val enabled = state.canStop || (state == BaseService.State.Stopped && !protectingLocally)
+    val actionLabel = when {
+        protectingLocally -> R.string.dns_protection_connect
+        !state.canStop -> R.string.connect
+        keepProtection && !DnsSettings.local && DataStore.serviceMode == Key.MODE_VPN -> R.string.dns_protection_disconnect
+        else -> R.string.stop
+    }
+    val description = stringResource(actionLabel)
     // Hidden, it keeps its place but takes no action and no focus: nothing reaches a button that is not there.
     val shown = room.orbShown
     val plate = if (glass != null) {
@@ -407,7 +444,10 @@ private fun Orb(room: BottomRoomState, glass: GlassHost?, over: GlassExport?, sc
     } else {
         // A raised button, higher while pressed, as the View button was.
         val fill = remember(context) { Color(context.getColorAttr(com.google.android.material.R.attr.colorSurfaceContainerHigh)) }
-        Modifier.shadow(6.dp + 6.dp * press.coerceIn(0f, 1f), CircleShape).background(fill, CircleShape)
+        Modifier.graphicsLayer {
+            shape = CircleShape
+            shadowElevation = 6.dp.toPx() * (1f + press.coerceIn(0f, 1f))
+        }.background(fill, CircleShape)
     }
     val action = if (shown) {
         Modifier
@@ -432,7 +472,7 @@ private fun Orb(room: BottomRoomState, glass: GlassHost?, over: GlassExport?, sc
                     .clip(CircleShape),
             ) {
                 AndroidView(
-                    { OrbView(it).also { orb -> orb.show(room.state, false) }.also { room.orb = it } },
+                    { OrbView(it).also { orb -> orb.show(room.orbState, false) }.also { room.orb = it } },
                     Modifier.matchParentSize(),
                     update = { it.showing = room.orbShown },
                     onRelease = { if (room.orb === it) room.orb = null },
@@ -515,8 +555,6 @@ private val EMPHASIZED = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val EASE_OUT = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 private const val STATUS_FROM = 0.25f
 private const val STATUS_FADE = 180
-private val OVERSHOOT = OvershootInterpolator(2.5f)
-private val DECELERATE = DecelerateInterpolator(1.5f)
 
 /** Test tags of the connect button and the stats bar. */
 const val ORB = "orb"

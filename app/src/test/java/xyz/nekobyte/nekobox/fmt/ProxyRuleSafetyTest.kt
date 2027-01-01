@@ -30,6 +30,7 @@ import xyz.nekobyte.nekobox.ktx.Logs
 import xyz.nekobyte.nekobox.ktx.app
 import xyz.nekobyte.nekobox.ktx.applyDefaultValues
 import xyz.nekobyte.nekobox.proxy.config.ConfigBean
+import xyz.nekobyte.nekobox.proxy.config.ProtocolTemplate
 import xyz.nekobyte.nekobox.utils.PackageCache
 import java.io.File
 
@@ -127,6 +128,13 @@ class ProxyRuleSafetyTest {
             """{"type":"not-a-proxy"}""",
             """{"type":"dns"}""",
             """{"type":"tailscale"}""",
+            """{"type":"xray"}""",
+            """{"type":"xray-vless"}""",
+            """{"type":"xray-vmess"}""",
+            """{"type":"xray-trojan"}""",
+            """{"type":"xray-xdrive"}""",
+            """{"type":"auto-selector"}""",
+            """{"type":"trusttunnel"}""",
             """{"tag":{}}""",
             """{"server_port":"443"}""",
             """{"server_port":443.5}""",
@@ -155,8 +163,8 @@ class ProxyRuleSafetyTest {
             .substringBefore("func nekoboxAndroidEndpointRegistry()")
         val types = Regex("(\\w+)\\.RegisterOutbound\\(registry\\)").findAll(registry)
             .map { it.groupValues[1] }.filterNot { it == "protocolDns" }
-            // Tailcat profiles build their own outbound; a custom outbound of that type is refused.
-            .filterNot { it == "tailcat" }
+            // These packages register internal types constructed from validated profile settings.
+            .filterNot { it == "tailcat" || it == "xray" || it == "autoselect" }
             .map { if (it == "snellprotocol") "snell" else it }.toSet() + setOf("selector", "urltest")
         assertTrue(types.containsAll(listOf("socks", "shadowsocksr", "juicity", "amneziawg")))
         for (type in types) {
@@ -166,7 +174,7 @@ class ProxyRuleSafetyTest {
                         ConfigBean().applyDefaultValues().apply {
                             this.type = 1
                             name = "custom-outbound"
-                            config = JSONObject().put("type", type).toString()
+                            config = if (type == "trusttunnel") ProtocolTemplate.TRUSTTUNNEL.json else JSONObject().put("type", type).toString()
                         },
                     ),
                 )

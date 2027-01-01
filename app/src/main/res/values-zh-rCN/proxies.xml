@@ -35,4 +35,13 @@
     <string name="proxies_exit_set">%1$s 中的服务器现在通过 %2$s 出口</string>
     <string name="proxies_exit_cleared">%s 中的服务器现在直连出口</string>
     <string name="proxies_exit">出口 %s</string>
+    <plurals name="proxies_found">
+            <item quantity="other">%d 个代理</item>
+        </plurals>
+    <plurals name="proxies_added">
+            <item quantity="other">已将 %1$d 个代理添加到“%2$s”</item>
+        </plurals>
+    <plurals name="proxies_skipped">
+            <item quantity="other">已跳过 %d 行</item>
+        </plurals>
 </resources>

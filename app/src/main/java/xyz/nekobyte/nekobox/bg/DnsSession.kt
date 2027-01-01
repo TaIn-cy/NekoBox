@@ -27,6 +27,9 @@ import xyz.nekobyte.nekobox.net.LocalResolverImpl
 import xyz.nekobyte.nekobox.utils.DefaultNetworkListener
 import java.io.Closeable
 
+internal const val ACTION_DISCONNECT_SERVER = "xyz.nekobyte.nekobox.DISCONNECT_SERVER"
+internal const val ACTION_STOP_PROTECTION = "xyz.nekobyte.nekobox.STOP_PROTECTION"
+internal const val ACTION_RESUME_PROFILE = "xyz.nekobyte.nekobox.RESUME_PROFILE"
 internal const val EXTRA_DNS_MODE = "xyz.nekobyte.nekobox.EXTRA_DNS_MODE"
 internal const val EXTRA_DNS_RESTART = "xyz.nekobyte.nekobox.EXTRA_DNS_RESTART"
 
@@ -36,10 +39,16 @@ internal fun Intent?.requestedDnsMode(): DnsMode? {
     return DnsMode.entries.singleOrNull { it != DnsMode.PROFILE && it.name == getStringExtra(EXTRA_DNS_MODE) }
 }
 
+internal fun DnsMode.blockingTitle() = when (this) {
+    DnsMode.DNS_ONLY -> app.getString(R.string.dns_service_blocking)
+    DnsMode.FULL_LOCAL -> app.getString(R.string.dns_protection_blocking)
+    DnsMode.PROFILE -> app.getString(R.string.kill_switch_blocking)
+}
+
 internal fun DnsMode.localTitle() = app.getString(
     when (this) {
         DnsMode.DNS_ONLY -> R.string.dns_service_only
-        DnsMode.FULL_LOCAL -> R.string.dns_service_full
+        DnsMode.FULL_LOCAL -> if (DnsSettings.protectingLocally) R.string.dns_protection_active else R.string.dns_service_full
         DnsMode.PROFILE -> error("Not a local tunnel")
     },
 )
@@ -53,7 +62,10 @@ internal fun captivePortalNetwork(network: Network?, capabilities: NetworkCapabi
 
 internal fun dnsOnlyAllowed(lockdown: Boolean?, killSwitch: Boolean, consent: Boolean) = lockdown == false && (!killSwitch || consent)
 
-internal fun BaseService.Interface.acceptsMode(mode: DnsMode): Boolean = DnsSettings.mode == mode && permitsMode(mode, DnsSettings.dnsOnlyConsent)
+internal fun BaseService.Interface.acceptsMode(mode: DnsMode): Boolean {
+    if (DnsSettings.protectingLocally && DnsSettings.selectedMode != DnsMode.PROFILE) return false
+    return DnsSettings.mode == mode && permitsMode(mode, DnsSettings.dnsOnlyConsent)
+}
 
 internal fun BaseService.Interface.permitsMode(mode: DnsMode, consent: Boolean): Boolean {
     if (mode == DnsMode.PROFILE) return true

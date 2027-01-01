@@ -67,6 +67,11 @@ object Key {
     const val SERVICE_MODE = "serviceMode"
     const val MODE_VPN = "vpn"
     const val MODE_PROXY = "proxy"
+    const val PROXY_ENGINE = "proxyEngine"
+    const val ENGINE_SING_BOX = "sing-box"
+    const val ENGINE_AUTO = "auto"
+    const val ENGINE_XRAY = "xray"
+    const val ENGINE_XRAY_ONLY = "xray-only"
 
     const val GLOBAL_CUSTOM_CONFIG = "globalCustomConfig"
 
@@ -126,6 +131,7 @@ object Key {
     const val NETWORK_AUTOMATION_BLOCKED = "networkAutomationBlocked"
     const val CONNECTION_DIAGNOSTICS = "connectionDiagnostics"
     const val RULES_UPDATE_INTERVAL = "rulesUpdateInterval"
+    const val RULES_AUTO_UPDATE = "rulesAutoUpdate"
 
     // Protocol Settings
     const val GLOBAL_ALLOW_INSECURE = "globalAllowInsecure"

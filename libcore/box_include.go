@@ -37,12 +37,18 @@ import (
 	"github.com/sagernet/sing-box/protocol/trojan"
 	"github.com/sagernet/sing-box/protocol/tuic"
 	"github.com/sagernet/sing-box/protocol/tun"
-	"github.com/sagernet/sing-box/protocol/vless"
 	"github.com/sagernet/sing-box/protocol/vmess"
 	"github.com/sagernet/sing-box/protocol/wireguard"
 
+	"libcore/protocol/autoselect"
+	"libcore/protocol/ikev2"
 	"libcore/protocol/juicity"
+	"libcore/protocol/masque"
+	"libcore/protocol/sstp"
 	"libcore/protocol/tailcat"
+	"libcore/protocol/trusttunnel"
+	"libcore/protocol/warpmasque"
+	"libcore/protocol/xray"
 
 	_ "github.com/sagernet/sing-box/experimental/clashapi"
 	_ "github.com/sagernet/sing-box/transport/v2rayquic"
@@ -73,6 +79,7 @@ func nekoboxAndroidOutboundRegistry() *outbound.Registry {
 
 	group.RegisterSelector(registry)
 	group.RegisterURLTest(registry)
+	autoselect.RegisterOutbound(registry)
 
 	socks.RegisterOutbound(registry)
 	http.RegisterOutbound(registry)
@@ -83,7 +90,7 @@ func nekoboxAndroidOutboundRegistry() *outbound.Registry {
 	tor.RegisterOutbound(registry)
 	ssh.RegisterOutbound(registry)
 	shadowtls.RegisterOutbound(registry)
-	vless.RegisterOutbound(registry)
+	registerVLESS(registry)
 	anytls.RegisterOutbound(registry)
 	snellprotocol.RegisterOutbound(registry)
 
@@ -91,6 +98,9 @@ func nekoboxAndroidOutboundRegistry() *outbound.Registry {
 	hysteria2.RegisterOutbound(registry)
 	juicity.RegisterOutbound(registry)
 	tailcat.RegisterOutbound(registry)
+	trusttunnel.RegisterOutbound(registry)
+	xray.RegisterOutbound(registry)
+	xray.RegisterXDrive(registry)
 
 	wireguard.RegisterOutbound(registry)
 	amneziawg.RegisterOutbound(registry)
@@ -104,6 +114,11 @@ func nekoboxAndroidEndpointRegistry() *endpoint.Registry {
 	wireguard.RegisterEndpoint(registry)
 	tailscale.RegisterEndpoint(registry)
 	registerNebulaEndpoint(registry)
+	registerVPNClients(registry)
+	ikev2.RegisterEndpoint(registry)
+	sstp.RegisterEndpoint(registry)
+	masque.RegisterEndpoint(registry)
+	warpmasque.RegisterEndpoint(registry)
 
 	return registry
 }

@@ -62,4 +62,23 @@
     <string name="group_editor_sentence_own">你自己的配置</string>
     <string name="group_editor_updates_every">每 %s 更新</string>
     <string name="group_editor_updates_manual">在你要求时更新</string>
+    <string name="group_days_short">%d 天</string>
+    <plurals name="group_days_left">
+            <item quantity="other">剩余 %d 天</item>
+        </plurals>
+    <plurals name="group_selected">
+            <item quantity="other">已选择 %d 个</item>
+        </plurals>
+    <plurals name="group_remove">
+            <item quantity="other">移除 %d 个分组？</item>
+        </plurals>
+    <plurals name="group_days">
+            <item quantity="other">%d 天</item>
+        </plurals>
+    <plurals name="group_hours">
+            <item quantity="other">%d 小时</item>
+        </plurals>
+    <plurals name="group_minutes">
+            <item quantity="other">%d 分钟</item>
+        </plurals>
 </resources>

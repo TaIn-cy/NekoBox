@@ -38,4 +38,5 @@
     <string name="dns_sources_reason_length">行过长：%1$d</string>
     <string name="dns_sources_reason_disabled">已禁用的规则：%1$d</string>
     <string name="dns_sources_reason_pattern">不支持的模式或超出上限的规则：%1$d</string>
+    <string name="dns_sources_status">%1$s · %2$s</string>
 </resources>

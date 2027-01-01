@@ -73,4 +73,9 @@ interface INekoBoxService {
   boolean getDnsListDegraded();
   boolean checkEncryptedResolver(boolean secondary);
   boolean getFirewallHistoryFailed();
+
+  // Localized engines of this path in the running configuration, or null if absent or disconnected.
+  @nullable String engineSummary(long profileId);
+  // A full local tunnel entered by disconnecting a server, not a manually selected DNS mode.
+  boolean getLocalProtection();
 }

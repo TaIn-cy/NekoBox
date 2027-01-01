@@ -7,9 +7,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.os.LocaleList
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.os.StrictMode
@@ -24,11 +26,15 @@ import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import kotlinx.coroutines.delay
 import libcore.Libcore
 import xyz.nekobyte.nekobox.Key
+import xyz.nekobyte.nekobox.bg.ACTION_DISCONNECT_SERVER
+import xyz.nekobyte.nekobox.bg.ACTION_RESUME_PROFILE
+import xyz.nekobyte.nekobox.bg.ACTION_STOP_PROTECTION
 import xyz.nekobyte.nekobox.bg.AppUpdates
 import xyz.nekobyte.nekobox.bg.AutoBackupWorker
 import xyz.nekobyte.nekobox.bg.EXTRA_DNS_MODE
 import xyz.nekobyte.nekobox.bg.NekoBoxConnection
 import xyz.nekobyte.nekobox.bg.NetworkAutomation
+import xyz.nekobyte.nekobox.bg.RuleSetUpdateWorker
 import xyz.nekobyte.nekobox.database.DataStore
 import xyz.nekobyte.nekobox.database.GroupManager
 import xyz.nekobyte.nekobox.database.ProfileDatabase
@@ -42,6 +48,7 @@ import xyz.nekobyte.nekobox.ktx.Logs
 import xyz.nekobyte.nekobox.ktx.isOss
 import xyz.nekobyte.nekobox.ktx.isPreview
 import xyz.nekobyte.nekobox.ktx.runOnDefaultDispatcher
+import xyz.nekobyte.nekobox.ktx.runOnMainDispatcher
 import xyz.nekobyte.nekobox.net.LocalResolverImpl
 import xyz.nekobyte.nekobox.ui.ConnectWidgets
 import xyz.nekobyte.nekobox.ui.LauncherIcon
@@ -76,6 +83,23 @@ class NekoBox :
         application = this
     }
 
+    // Before Android 13 AppCompat localizes activities, not application or service strings.
+    @Volatile private var languageResources: Resources? = null
+
+    override fun getResources(): Resources = languageResources ?: super.getResources()
+
+    internal fun useLanguage(locales: LocaleList) {
+        if (Build.VERSION.SDK_INT >= 33) return
+        if ((languageResources?.configuration?.locales ?: LocaleList.getEmptyLocaleList()) == locales) return
+        languageResources = if (locales.isEmpty) null else baseContext.createConfigurationContext(Configuration().apply { setLocales(locales) }).resources
+        updateNotificationChannels()
+        refreshNotificationLanguage()
+    }
+
+    private fun refreshNotificationLanguage() {
+        if (isBgProcess) (DataStore.baseService ?: DataStore.vpnService)?.data?.notification?.refreshLanguage()
+    }
+
     private val nativeInterface = NativeInterface()
 
     val externalAssets: File by lazy { getExternalFilesDir(null) ?: filesDir }
@@ -89,7 +113,6 @@ class NekoBox :
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
         if (isMainProcess || isBgProcess) {
-            updateNotificationChannels()
             externalAssets.mkdirs()
             Seq.setContext(this)
             // The app's own Go requests wait for the roots read below, which stays off the main thread.
@@ -119,6 +142,15 @@ class NekoBox :
                 join()
             }
             primeError[0]?.let { Logs.w("configurationStore prime failed", it) }
+            if (Build.VERSION.SDK_INT < 33 && primeError[0] == null) {
+                useLanguage(AppLocale.localeList(DataStore.appLanguage))
+                if (isBgProcess) {
+                    runOnMainDispatcher {
+                        DataStore.configurationStore.flow(Key.APP_LANGUAGE) { DataStore.appLanguage }.collect { useLanguage(AppLocale.localeList(it)) }
+                    }
+                }
+            }
+            if (languageResources == null) updateNotificationChannels()
             if (primeError[0] == null) Telemetry.initialize(isMainProcess)
             Libcore.initCore(
                 process,
@@ -160,6 +192,7 @@ class NekoBox :
                 WorkManager.getInstance(this@NekoBox)
                 AppUpdates.schedule(this@NekoBox)
                 DnsSources.schedule()
+                RuleSetUpdateWorker.schedule()
                 if (DnsSettings.history) runCatching { DnsHistory.snapshot(inspect = false, prune = true) }
                 AutoBackupWorker.observe(this@NekoBox)
                 // The setting changes in this process, from Settings or the local API.
@@ -203,6 +236,7 @@ class NekoBox :
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateNotificationChannels()
+        refreshNotificationLanguage()
         // The night mode and the wallpaper's colors reach the widgets' colors through here, and the orientation the layout
         // of widgets showing the live speed; the service's process, running while they do, asks for that too.
         if (isMainProcess) {
@@ -333,7 +367,8 @@ class NekoBox :
         // Starts made by network automation or at boot pass byUser = false: they keep a pause a
         // manual stop put on network automation.
         fun startService(profileId: Long = DataStore.selectedProxy, byUser: Boolean = true) {
-            if (DnsSettings.local) return
+            // The UI can be unbound while the notification stops a local session.
+            if (DnsSettings.selectedMode != DnsMode.PROFILE) return
             ContextCompat.startForegroundService(
                 application,
                 Intent(application, NekoBoxConnection.serviceClass).apply {
@@ -346,7 +381,7 @@ class NekoBox :
 
         // A permission result belongs to the mode that requested it, not to the current selection.
         internal fun startLocalService(mode: DnsMode) {
-            if (mode == DnsMode.PROFILE || DnsSettings.mode != mode || DataStore.serviceMode != Key.MODE_VPN) return
+            if (mode == DnsMode.PROFILE || DnsSettings.selectedMode != mode || DataStore.serviceMode != Key.MODE_VPN) return
             ContextCompat.startForegroundService(
                 application,
                 Intent(application, xyz.nekobyte.nekobox.bg.VpnService::class.java)
@@ -369,6 +404,24 @@ class NekoBox :
         // A Tailcat profile was deleted or its settings changed (ProfileManager.revokingTailcatChanges): a running VPN
         // reloads; a stopped service has no receiver.
         fun tailcatChanged() = application.sendBroadcast(Intent(Action.TAILCAT_CHANGED).setPackage(application.packageName))
+
+        // Only a deliberate server disconnect can switch to direct traffic. CLOSE always means stop.
+        internal fun toggleService(protectingLocally: Boolean = DnsSettings.protectingLocally) {
+            when {
+                protectingLocally -> resumeSelectedProfile()
+                DnsSettings.selectedMode != DnsMode.PROFILE || DataStore.serviceMode != Key.MODE_VPN -> stopService()
+                else -> application.sendBroadcast(Intent(ACTION_DISCONNECT_SERVER).setPackage(application.packageName))
+            }
+        }
+
+        // An explicit choice must survive an unrelated edit of the saved selection.
+        internal fun resumeSelectedProfile(profileId: Long = -1L) = application.sendBroadcast(
+            Intent(ACTION_RESUME_PROFILE).setPackage(application.packageName).apply {
+                if (profileId > 0L) putExtra(Action.EXTRA_PROFILE_ID, profileId)
+            },
+        )
+
+        internal fun stopLocalProtection() = application.sendBroadcast(Intent(ACTION_STOP_PROTECTION).setPackage(application.packageName))
 
         fun stopService(byUser: Boolean = true) = application.sendBroadcast(
             Intent(Action.CLOSE).setPackage(application.packageName).putExtra(Action.EXTRA_AUTOMATED, !byUser),

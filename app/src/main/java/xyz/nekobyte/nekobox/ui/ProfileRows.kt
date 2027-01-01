@@ -1,10 +1,9 @@
 package xyz.nekobyte.nekobox.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.EaseInExpo
-import androidx.compose.animation.core.EaseOutExpo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -80,13 +80,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import xyz.nekobyte.nekobox.GroupLayout
 import xyz.nekobyte.nekobox.R
 import xyz.nekobyte.nekobox.ktx.getColorAttr
+import xyz.nekobyte.nekobox.ui.compose.FOLD_FADE_IN
+import xyz.nekobyte.nekobox.ui.compose.FOLD_FADE_OUT
+import xyz.nekobyte.nekobox.ui.compose.FoldChevron
 import xyz.nekobyte.nekobox.ui.compose.HighlightCard
+import xyz.nekobyte.nekobox.ui.compose.foldMotion
 import xyz.nekobyte.nekobox.ui.compose.lifted
 import xyz.nekobyte.nekobox.ui.compose.rememberGridReorder
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What a profile's row asks its screen to do, by profile id: a row's place can hold another by then. */
 sealed interface ProfileEvent {
@@ -98,7 +107,7 @@ sealed interface ProfileEvent {
 }
 
 /** What a row's buttons, ⋮ and Share menus offer. */
-enum class RowAction { Connect, Favorite, Edit, UseAsExit, Share, Delete, StandardQr, UniversalQr, StandardCopy, UniversalCopy, ConfigCopy, ConfigFile }
+enum class RowAction { Connect, Favorite, Edit, UseAsExit, SpeedTest, CheckServices, Share, Delete, StandardQr, UniversalQr, StandardCopy, UniversalCopy, ConfigCopy, ConfigFile }
 
 /**
  * A row's menus as they open: ⋮ ([more], with the entries [disabled] greyed) and Share, whose entries stand under the
@@ -146,11 +155,16 @@ internal fun ProfileList(
             itemsIndexed(
                 rows,
                 key = { _, row -> row.key },
-                span = { _, row -> GridItemSpan(if (row is HeaderRow || (row as ProfileRow).line) maxLineSpan else 1) },
+                span = { index, row ->
+                    // An odd last exit must not share a row with a different country.
+                    val next = rows.getOrNull(index + 1)
+                    val unpaired = twoColumns && maxCurrentLineSpan == maxLineSpan && row is ProfileRow && next is ProfileRow && row.sectionKey != next.sectionKey
+                    GridItemSpan(if (row is HeaderRow || (row as ProfileRow).line || unpaired) maxLineSpan else 1)
+                },
                 contentType = { _, row -> if (row is HeaderRow) HEADER else CARD },
             ) { index, row ->
-                val arrival = remember { ROW_IN.takeIf { filled } }
-                val glide = Modifier.animateItem(arrival, ROW_MOVE, ROW_OUT)
+                val arrival = remember { FOLD_FADE_IN.takeIf { filled } }
+                val glide = Modifier.animateItem(arrival, ROW_MOVE, FOLD_FADE_OUT)
                 when (row) {
                     is HeaderRow -> SectionHeader(row, proxies, glide) { page.toggleSection(row) }
 
@@ -289,18 +303,17 @@ private fun SectionHeader(row: HeaderRow, proxies: Boolean, modifier: Modifier, 
     val state = stringResource(if (row.folded) R.string.group_collapsed else R.string.group_expanded)
     val label = stringResource(if (row.folded) R.string.section_expand else R.string.section_collapse)
     // A country or a city is a row of its own, not a heading over cards: list type, even padding, set in by level.
-    val padding = if (row.tree) {
+    val padding = if (row.tree || row.level > 0) {
         Modifier.padding(start = 12.dp + 16.dp * row.level, top = 12.dp, end = 12.dp, bottom = 12.dp)
     } else {
         Modifier.padding(start = 12.dp, top = 16.dp, end = 12.dp, bottom = 4.dp)
     }
-    // Down while folded, up while open.
-    val turn = animateFloatAsState(if (row.folded) 0f else 180f, tween(MOVE, easing = EaseOutExpo), label = "chevron")
     Row(
         modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(PROFILE_SECTION)
             .clickable(onClickLabel = label, onClick = onToggle)
             .semantics(mergeDescendants = true) {
                 heading()
+                if (row.level > 0 && !row.tree) selected = row.holdsSelected
                 contentDescription = spoken
                 stateDescription = state
             }
@@ -308,9 +321,9 @@ private fun SectionHeader(row: HeaderRow, proxies: Boolean, modifier: Modifier, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val style = when {
-            !row.tree -> MaterialTheme.typography.labelLarge
-            row.level == 0 -> MaterialTheme.typography.titleMedium
-            else -> MaterialTheme.typography.bodyLarge
+            row.level > 0 -> MaterialTheme.typography.bodyLarge
+            row.tree -> MaterialTheme.typography.titleMedium
+            else -> MaterialTheme.typography.labelLarge
         }
         Text(row.title, Modifier.weight(1f).clearAndSetSemantics {}, if (row.holdsSelected) colors.primary else Color.Unspecified, style = style)
         if (row.tree && row.answered > 0) {
@@ -323,7 +336,7 @@ private fun SectionHeader(row: HeaderRow, proxies: Boolean, modifier: Modifier, 
             if (row.tree && row.answered == 0) colors.error else secondary,
             style = MaterialTheme.typography.labelLarge,
         )
-        Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.padding(start = 8.dp).size(24.dp).graphicsLayer { rotationZ = turn.value }, secondary)
+        FoldChevron(!row.folded, Modifier.padding(start = 8.dp).size(24.dp), secondary)
     }
 }
 
@@ -355,8 +368,9 @@ private fun ProfileCard(
         StatusTone.AVAILABLE -> attrColor(R.attr.testAvailableColor)
         StatusTone.FAILED -> attrColor(R.attr.testFailColor)
     }
-    // A line sits under its city, or one level less deep under Recent.
+    // Keep both columns at full width. Single-column cards tuck under their country.
     val indent = when {
+        layout != GroupLayout.TWO_COLUMNS && row.sectionKey?.startsWith(ProfileSections.COUNTRY_PREFIX) == true -> 16.dp
         !row.line -> 0.dp
         row.recent -> 16.dp
         else -> 32.dp
@@ -403,7 +417,7 @@ private fun ProfileCard(
                     // A button a profile lacks keeps its slot, so the buttons line up down the list.
                     if (!select) {
                         RowButton(R.drawable.ic_edit, R.string.edit, row.canEdit, !row.running) { onEvent(ProfileEvent.Action(row.id, RowAction.Edit)) }
-                        ShareButton(row, menuOf, onEvent)
+                        ShareButton(row.id, row.canShare, menuOf, onEvent)
                         RowButton(R.drawable.ic_delete, R.string.delete, true, !row.running) { onEvent(ProfileEvent.Action(row.id, RowAction.Delete)) }
                     }
                 } else {
@@ -469,11 +483,14 @@ private fun RowButton(icon: Int, description: Int, shown: Boolean, enabled: Bool
     IconButton(onClick, enabled = enabled) { Icon(painterResource(icon), stringResource(description)) }
 }
 
-// The one-column card's Share button and its menu.
+// Chains have no share link, but the one-column card's Share menu also holds profile checks.
 @Composable
-private fun ShareButton(row: ProfileRow, menuOf: (Long) -> RowMenu?, onEvent: (ProfileEvent) -> Unit) {
-    if (!row.canShare) return Spacer(Modifier.size(48.dp))
-    MenuButton(row.id, R.drawable.ic_share, R.string.share, Modifier, true, menuOf, onEvent)
+internal fun ShareButton(id: Long, canShare: Boolean, menuOf: (Long) -> RowMenu?, onEvent: (ProfileEvent) -> Unit) {
+    if (canShare) {
+        MenuButton(id, R.drawable.ic_share, R.string.share, Modifier, true, menuOf, onEvent)
+    } else {
+        MenuButton(id, R.drawable.ic_more_vert, R.string.more_options, Modifier.testTag(PROFILE_MORE), true, menuOf, onEvent)
+    }
 }
 
 // ⋮ and its menu; Share in it opens the Share menu in its place.
@@ -500,19 +517,71 @@ private fun MenuButton(id: Long, icon: Int, description: Int, modifier: Modifier
                 onEvent(ProfileEvent.Action(id, action))
             }
         }
-        DropdownMenu(open, { open = false }) {
-            if (sharing) {
-                ShareEntries(shown, pick)
-            } else {
-                for ((action, title) in shown.more) {
-                    if (action == null) {
-                        HorizontalDivider()
-                    } else {
-                        DropdownMenuItem({ Text(title) }, { if (action == RowAction.Share) sharing = true else pick(action) }, enabled = action !in shown.disabled)
+        key(shown) {
+            ProfileMenu(id, open, (LocalActivity.current as? MainActivity)?.runningEngineSummary, { open = false }) {
+                if (sharing) {
+                    ShareEntries(shown, pick)
+                } else {
+                    for ((action, title) in shown.more) {
+                        if (action == null) {
+                            HorizontalDivider()
+                        } else {
+                            DropdownMenuItem({ Text(title) }, { if (action == RowAction.Share) sharing = true else pick(action) }, enabled = action !in shown.disabled)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+// Binder can outlast the menu. Share one slot per connection and time out only the wait for the reply.
+internal class EngineSummaryReader(private val lookup: (Long) -> String?) {
+    private val busy = AtomicBoolean()
+
+    // A summary belongs to one running configuration. A late reply can serve the next open, never shift this one.
+    @Volatile
+    private var last: Pair<Long, String>? = null
+
+    suspend fun read(id: Long): String? {
+        last?.let { if (it.first == id) return it.second }
+        if (!busy.compareAndSet(false, true)) return null
+        val reply = CompletableDeferred<String?>()
+        Dispatchers.IO.asExecutor().execute {
+            val summary = runCatching { lookup(id) }.getOrNull()
+            if (summary != null) last = id to summary
+            busy.set(false)
+            reply.complete(summary)
+        }
+        return withTimeoutOrNull(200) { reply.await() }
+    }
+}
+
+@Composable
+internal fun ProfileMenu(id: Long, open: Boolean, reader: EngineSummaryReader?, close: () -> Unit, content: @Composable () -> Unit) {
+    // Resolve only the opened menu, before laying out its actions so Remove never shifts under a finger.
+    var summary by remember(id, reader) { mutableStateOf<String?>(null) }
+    if (open && reader != null) {
+        var loaded by remember(id, reader) { mutableStateOf(false) }
+        if (!loaded) {
+            LaunchedEffect(id, reader) {
+                summary = reader.read(id)
+                loaded = true
+            }
+            return
+        }
+    }
+    DropdownMenu(open, close) {
+        summary?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                stringResource(R.string.profile_running_engine, it),
+                Modifier.widthIn(max = 280.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            HorizontalDivider()
+        }
+        content()
     }
 }
 
@@ -552,12 +621,7 @@ private fun attrColor(attr: Int): Color {
 private const val HEADER = "header"
 private const val CARD = "card"
 private const val ROW_FADE = 150
-
-// Rows as a fold opens or closes: what goes fades out, the rest moves, what comes fades in as its room opens.
-private const val MOVE = 250
-private val ROW_IN = tween<Float>(200, 50, EaseOutExpo)
-private val ROW_MOVE = tween<IntOffset>(MOVE, easing = EaseOutExpo)
-private val ROW_OUT = tween<Float>(100, easing = EaseInExpo)
+private val ROW_MOVE = foldMotion<IntOffset>()
 
 /** Test tags of Home's lists. */
 const val PROFILE_LIST = "profile_list"

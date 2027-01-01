@@ -113,7 +113,16 @@ Example profile creation body, with `groupId` replaced by that result:
 }
 ```
 
-`profiles.update` patches `configuration`; it does not replace the profile's identity or counters. `profiles.import` accepts share-link text and imports into a basic group. If a restore deletes the group, or changes its type, before the profiles are written, the import returns `not_found` or `conflict` and adds nothing. `profiles.clone` also requires a basic target group. Reorder commands require a complete, duplicate-free list of the current IDs.
+`profiles.update` patches `configuration`; it does not replace the profile's
+identity or counters. `profiles.import` accepts share-link text and imports
+into a basic group. A partial import can include a `reasons` array of
+messages explaining why some links failed. If no link imports, the error
+includes the first available reason. Messages omit link values.
+
+If a restore deletes the group or changes its type before the profiles are
+written, the import returns `not_found` or `conflict` and adds nothing.
+`profiles.clone` also requires a basic target group. Reorder commands
+require a complete, duplicate-free list of the current IDs.
 
 To create a subscription, supply a `subscription` object to `groups.create`. Use `subscriptions.describe` for its field types. Provider metadata is read-only; the writable fields cover the URL, approved backup URLs, response format, filtering, DNS resolution, automatic updates, User-Agent and device-ID transmission. `subscriptions.update` runs without app dialogs. A warning that needs approval returns `confirmation_required`; `confirm: true` authorizes the update warnings.
 
@@ -144,6 +153,11 @@ Requests for a `closed` or `error` session fail with `session_closed`. If the se
 
 ### Settings, routing and screens
 
+Set `proxyEngine` to `sing-box` (default), `auto`, `xray` (prefer Xray) or
+`xray-only`. The strict mode covers VLESS, VMess and Trojan. The same field
+on one of those profiles overrides the app setting. An empty profile value
+inherits the app setting.
+
 `settings.describe` lists writable settings with their storage types and choices. Several numeric preference values, including ports and enum selections, use strings because the existing preference store does. `settings.set` accepts a `values` object and validates the whole patch before writing. Internal state and plugin approval keys are not generic writable settings.
 
 Split tunneling is three settings: `proxyApps` turns it on or off, `bypassMode` true leaves the listed apps out of the VPN and false sends only them through it, and `individual` lists the package names, one per line. `apps.list` names the installed packages. `ui.navigate` to `apps` opens the Split tunneling screen without turning split tunneling on.
@@ -168,7 +182,55 @@ navigation never opens a browser.
 
 `assets.import` takes a basename ending in `.db` and base64 content up to 1,500,000 decoded bytes. `assets.download` accepts an HTTPS URL and required SHA-256 checksum, with a 256 MiB download limit. Both replace files atomically, after validation. Replacing an existing rule set requires confirmation. The bundled `geoip.db` and `geosite.db` cannot be deleted through this API.
 
-`backup.inspect` validates backup sections without writing. It and `backup.restore` accept versions 2 and 3; an export is version 3 when it holds a Tailcat profile, so apps without Tailcat refuse it. Any other version, including a non-integer one, is refused. Version 4 is an encrypted backup made in the app. The API takes no passwords: it refuses version 4 with `invalid_parameters`, and such a backup is restored in the app. Its exports and uploads are unencrypted, behind `includeSecrets`. `backup.restore` checks every Tailcat profile as an import does and derives its public key again. It requires explicit `profiles`, `rules` and `settings` booleans, `confirm: true`, and a stopped service. It decodes the selected sections before mutation, then writes a private copy of all profiles, rules and settings, reads it back and decodes it, and only then replaces the selected sections. It never imports plugin signer approvals and keeps this device's own. Read the returned `recoveryId` through `backup.recovery` with `includeSecrets: true`; to go back, pass that content to `backup.restore` with the sections you choose. `backup.recoveries` lists the copies, newest first. The Backup screen makes the same copies and lists them too. Copies contain credentials and stay in the app's private non-backup directory; after a restore that succeeds only the newest three stay, and a restore whose data has not changed since the newest copy reuses that copy. The copy is kept only once the restore passes its last check before writing. A restore is refused before any change when the current data, or the data it could leave, would exceed 47 MiB, 1 MiB under the 48 MiB a copy may take; imported backups stay limited to 16 MiB. `backup.recovery` reads copies up to 16 MiB; restore a larger one from the Backup screen. The copy is read, written, verified and published inside the same database transaction that replaces the sections, so a change made meanwhile, through the API or in the app, is either in the copy or lands on top of the restored data. Settings live in a separate database file and commit just before profiles and rules; a crash between the two commits can leave new settings with the old profiles, and the copy restores either part. Copies are compared byte for byte, and the oldest is pruned only after a restore replaced its sections: a restore that fails or is refused keeps every older copy, so there can be more than three until the next restore succeeds. A restore holding Tailscale profiles that this device does not keep unchanged gives them new identity markers on each attempt, so each failed attempt adds a copy. A copy holds all sections, so it can exceed the 2 MiB request limit even when you restore one section from it; restore such a copy from the Backup screen, which lists the same copies. A failure after the first replaced section returns `restore_failed` with the copy's id. After a restore from the Backup screen the app restarts, and `backup.restore` returns `restart_pending` until it has.
+`backup.inspect` validates backup sections without writing. It and
+`backup.restore` accept versions 2, 3, 5 and 6 as integers. Exports use
+version 6 for native Xray profiles, engine overrides, custom gRPC settings
+or the Xray-only default. Otherwise they use version 5 for advanced group
+policies, version 3 for Tailcat profiles and version 2 for everything else.
+Older apps refuse backups with settings they cannot enforce. Version 4 is
+the encrypted envelope. Restore it in the app: the API takes no passwords
+and returns `invalid_parameters` for encrypted backups. API exports and
+uploads are unencrypted and require `includeSecrets`.
+
+`backup.restore` checks every Tailcat profile as an import does and derives its
+public key again. It requires explicit `profiles`, `rules` and `settings`
+booleans, `confirm: true`, and a stopped service. It decodes the selected
+sections before mutation, then writes a private copy of all profiles, rules and
+settings, reads it back and decodes it, and only then replaces the selected
+sections. It never imports plugin signer approvals and keeps this device's own.
+
+Read the returned `recoveryId` through `backup.recovery` with
+`includeSecrets: true`; to go back, pass that content to `backup.restore` with
+the sections you choose. `backup.recoveries` lists the copies, newest first. The
+Backup screen makes the same copies and lists them too. Copies contain
+credentials and stay in the app's private non-backup directory; after a restore
+that succeeds only the newest three stay, and a restore whose data has not
+changed since the newest copy reuses that copy. The copy is kept only once the
+restore passes its last check before writing.
+
+A restore is refused before any change when the current data, or the data it
+could leave, would exceed 47 MiB, 1 MiB under the 48 MiB a copy may take;
+imported backups stay limited to 16 MiB. `backup.recovery` reads copies up to 16
+MiB; restore a larger one from the Backup screen.
+
+The copy is read, written, verified and published inside the same database
+transaction that replaces the sections, so a change made meanwhile, through the
+API or in the app, is either in the copy or lands on top of the restored data.
+Settings live in a separate database file and commit just before profiles and
+rules; a crash between the two commits can leave new settings with the old
+profiles, and the copy restores either part.
+
+Copies are compared byte for byte, and the oldest is pruned only after a restore
+replaced its sections: a restore that fails or is refused keeps every older
+copy, so there can be more than three until the next restore succeeds. A restore
+holding Tailscale profiles that this device does not keep unchanged gives them
+new identity markers on each attempt, so each failed attempt adds a copy.
+
+A copy holds all sections, so it can exceed the 2 MiB request limit even when
+you restore one section from it; restore such a copy from the Backup screen,
+which lists the same copies. A failure after the first replaced section returns
+`restore_failed` with the copy's id. After a restore from the Backup screen the
+app restarts, and `backup.restore` returns `restart_pending` until it has.
 
 WebDAV commands use the saved WebDAV settings, read once per command, require HTTPS and refuse redirects. The folder is created on first use; nothing is ever deleted on the server. `webdav.list` returns backup names newest first, encrypted `.json` backups from the app included. Upload requires both confirmation and explicit secret access and writes an unencrypted ZIP. Download returns backup content as a job result; it does not restore it. An encrypted backup comes back as its version 4 envelope. A job result has to fit the 16 MiB response limit: a larger backup fails with `too_large`; download and restore it in the app. Pass the downloaded content to `backup.inspect` before any explicit restore.
 

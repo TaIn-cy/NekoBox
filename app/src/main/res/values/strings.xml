@@ -115,7 +115,7 @@
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_no_results">No matching settings</string>
     <string name="cag_ws">WebSocket settings</string>
-    <string name="ws_max_early_data" translatable="false">Max early data</string>
+    <string name="ws_max_early_data">Max early data</string>
     <string name="speed_interval">Speed update interval</string>
     <string name="show_direct_speed">Show direct speed</string>
     <string name="show_direct_speed_sum">Also show the speed of direct traffic in the notification</string>
@@ -209,12 +209,16 @@
     <string name="route_reset">Restore default rules</string>
     <string name="route_assets">Rule sets</string>
     <string name="route_assets_summary">Site and address lists stored on this device</string>
+    <string name="route_assets_auto">Update weekly</string>
+    <string name="route_assets_auto_summary">Gets new GeoIP and GeoSite files through NekoBox\'s VPN on Wi-Fi. They take effect the next time you connect. Files you imported stay.</string>
     <string name="route_options_local">Local network</string>
     <string name="route_options_addresses">Address handling</string>
     <string name="route_options_lists">Rule lists</string>
     <string name="route_rules_provider">Site and IP list provider</string>
     <string name="route_rules_official">Official</string>
     <string name="route_asset_status">Local version: %s</string>
+    <string name="rule_set_version_unknown">Unknown</string>
+    <string name="rule_set_open_failed">Could not open the selected file</string>
     <string name="route_asset_no_update">No update</string>
     <string name="route_asset_updated">Updated</string>
     <string name="route_not_asset">Not a rule set file: expected .db, not %s</string>
@@ -351,6 +355,7 @@
     <string name="scan_torch_turn_on">Turn flashlight on</string>
     <string name="scan_torch_turn_off">Turn flashlight off</string>
     <string name="scan_no_qr_found">No QR code found in the selected image</string>
+    <string name="scan_image_failed">Could not read the selected image</string>
     <string name="action_export_msg">Successfully export!</string>
     <string name="action_export_err">Failed to export.</string>
     <string name="action_import_msg">Successfully import!</string>
@@ -518,6 +523,7 @@
     <string name="disable">Disable</string>
     <string name="auto">Auto</string>
     <string name="standard">Standard</string>
+    <string name="sn_link">SN Link</string>
     <string name="available" translatable="false">%dms</string>
     <string name="unavailable">Unavailable</string>
     <string name="always_show_address">Always show address</string>
@@ -961,6 +967,7 @@
     <string name="protocol_version">Protocol version</string>
     <string name="show_group_in_notification">Show group name in notification</string>
     <string name="reset_connections">Reset connections</string>
+    <string name="connections_reset">Connections reset</string>
     <string name="remove_duplicate">Remove duplicates</string>
     <string name="tls_camouflage_settings">TLS camouflage settings</string>
     <string name="test_concurrency">Test concurrency</string>
@@ -1332,6 +1339,16 @@
     <string name="night_mode_battery">Dark with Battery Saver</string>
     <string name="service_mode_vpn_summary">Apps go through the tunnel unless Split tunneling leaves them out</string>
     <string name="service_mode_proxy_summary">Only apps set to use the proxy port. No VPN</string>
+    <string name="proxy_engine">Proxy engine</string>
+    <string name="proxy_engine_sing_box_summary">Use sing-box unless the profile specifies another engine.</string>
+    <string name="proxy_engine_automatic">Automatic</string>
+    <string name="proxy_engine_automatic_summary">Use sing-box for Vision unless the fingerprint requires Xray. Use Xray for other compatible REALITY, VLESS Encryption, XHTTP and gRPC profiles.</string>
+    <string name="proxy_engine_xray">Prefer Xray</string>
+    <string name="proxy_engine_xray_summary">Use Xray for compatible VLESS, VMess and Trojan profiles. Use sing-box for unsupported settings.</string>
+    <string name="proxy_engine_xray_only">Xray only</string>
+    <string name="proxy_engine_xray_only_summary">Reject unsupported VLESS, VMess and Trojan settings. Other protocols still use sing-box.</string>
+    <string name="xray_incompatible">%1$s uses sing-box: %2$s</string>
+    <string name="xray_required">Xray only: %1$s cannot connect with these settings. %2$s</string>
     <string name="tun_gvisor_summary">Its own network stack inside the app</string>
     <string name="tun_system_summary">Android\'s network stack. Usually faster</string>
     <string name="tun_mixed_summary">Android\'s stack for TCP, gVisor for UDP</string>

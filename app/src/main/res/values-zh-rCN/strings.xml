@@ -10,7 +10,6 @@
     <string name="quick_toggle">切换</string>
     <string name="quick_enable">启用</string>
     <string name="quick_disable">禁用</string>
-    <!-- group -->
     <string name="group_name">分组名</string>
     <string name="group_update">更新</string>
     <string name="group_create">创建分组</string>
@@ -18,12 +17,11 @@
     <string name="group_no_difference">%s: 没有变化</string>
     <string name="group_updated">%s: 更新了 %d 个节点</string>
     <string name="group_added">新增:
-        \n%s</string>
+            \n%s</string>
     <string name="group_changed">更新:
-        \n%s</string>
+            \n%s</string>
     <string name="group_deleted">删除:
-        \n%s</string>
-    <!-- misc -->
+            \n%s</string>
     <string name="service_mode">运行模式</string>
     <string name="service_mode_proxy">仅代理</string>
     <string name="port_proxy">代理端口</string>
@@ -34,12 +32,11 @@
     <string name="cag_ws">WebSocket 设置</string>
     <string name="speed_interval">速度通知更新间隔</string>
     <string name="speed_detail">代理： %1$s↑ %2$s↓
-        \n直连： %3$s↑ %4$s↓</string>
+            \n直连： %3$s↑ %4$s↓</string>
     <string name="speed">%s/s</string>
     <string name="connection_test_testing">测试中…</string>
     <string name="connection_test_available">连接成功: HTTPS 握手耗时 %dms</string>
     <string name="connection_test_error">失败: %s</string>
-    <!-- proxy category -->
     <string name="profile_name">配置名称</string>
     <string name="server_address">服务器</string>
     <string name="server_port">服务器端口</string>
@@ -57,7 +54,6 @@
     <string name="network">传输协议</string>
     <string name="sni">服务器名称指示</string>
     <string name="encryption">加密</string>
-    <!-- feature category -->
     <string name="ipv6">IPv6 路由</string>
     <string name="metered">按流量计费</string>
     <string name="metered_summary">让系统认为此 VPN 按流量计费</string>
@@ -71,7 +67,6 @@
     <string name="show_system_apps">显示系统应用</string>
     <string name="auto_connect">自动连接</string>
     <string name="auto_connect_summary">手机启动或更新后代理会自动重新连接</string>
-    <!-- notification category -->
     <string name="service_vpn">VPN 服务</string>
     <string name="service_proxy">代理服务</string>
     <string name="forward_success">代理已启动。</string>
@@ -81,11 +76,9 @@
     <string name="stopping">正在停止…</string>
     <string name="vpn_permission_denied">VPN 服务权限请求被拒绝</string>
     <string name="reboot_required">无法启动 VPN 服务 , 您可能需要重启您的设备.</string>
-    <!-- alert category -->
     <string name="profile_empty">请选择一个服务器配置</string>
     <string name="connect">连接</string>
     <string name="clipboard_empty">剪切板没有内容</string>
-    <!-- menu category -->
     <string name="settings">设置</string>
     <string name="edit">编辑</string>
     <string name="share">分享</string>
@@ -98,7 +91,6 @@
     <string name="action_export_err">导出失败.</string>
     <string name="action_import_msg">导入成功!</string>
     <string name="action_import_err">导入失败.</string>
-    <!-- profile -->
     <string name="profile_config">服务器配置</string>
     <string name="delete">删除</string>
     <string name="delete_confirm_prompt">您确定要删除这个服务器配置吗\?</string>
@@ -107,21 +99,18 @@
     <string name="add_profile_methods_scan_qr_code">扫描二维码</string>
     <string name="add_profile_methods_manual_settings">手动输入</string>
     <plurals name="removed">
-        <item quantity="other">已删除 %d 个配置</item>
-    </plurals>
+            <item quantity="other">已删除 %d 个配置</item>
+        </plurals>
     <plurals name="added_to">
-        <item quantity="other">已将 %1$d 个配置添加到“%2$s”</item>
-    </plurals>
+            <item quantity="other">已将 %1$d 个配置添加到“%2$s”</item>
+        </plurals>
     <string name="undo">还原</string>
-    <!-- status -->
     <string name="connecting">正在连接…</string>
     <string name="vpn_connected">已连接 , 点击此处测试连接</string>
     <string name="not_connected">未连接</string>
-    <!-- subscriptions -->
     <string name="cleartext_http_warning">纯文本 HTTP 流量并不安全</string>
     <string name="error_title">错误</string>
     <string name="no_proxies_found">未在此链接内找到服务器配置</string>
-    <!-- plugin -->
     <string name="plugin">插件</string>
     <string name="plugin_configure">设置…</string>
     <string name="plugin_disabled">已停用</string>
@@ -161,7 +150,7 @@
     <string name="grpc_service_name">gRPC 服务名称</string>
     <string name="alpn">应用层协议协商</string>
     <string name="group_duplicate">重复:
-        \n%s</string>
+            \n%s</string>
     <string name="deduplication">去重</string>
     <string name="show_direct_speed">显示直连速度</string>
     <string name="show_direct_speed_sum">在通知中也显示不经过代理的流量速度</string>
@@ -202,8 +191,8 @@
     <string name="allow_insecure">允许不安全的连接</string>
     <string name="allow_insecure_sum">禁用证书检查. 启用后该配置安全性相当于明文</string>
     <plurals name="dns_hosts_lines">
-        <item quantity="other">%d 行</item>
-    </plurals>
+            <item quantity="other">%d 行</item>
+        </plurals>
     <string name="not_set">未设置</string>
     <string name="only">仅</string>
     <string name="prefer">优先</string>
@@ -299,9 +288,9 @@
     <string name="route_play_store">%s Play 商店规则</string>
     <string name="naive_insecure_concurrency">不安全并发</string>
     <string name="naive_insecure_concurrency_summary">使用N个并发的隧道连接，在恶劣的网络条件下更加强大。更多的连接使隧道更容易被发现，安全性更低。这个项目力求对流量
-分析有最强的安全性。以不安全的方式使用它就违背了它的目的。
-        \n
-        \n如果你必须使用它，先试试N=2，看看是否能解决你的问题。强烈建议不要在这里使用超过4个连接。</string>
+    分析有最强的安全性。以不安全的方式使用它就违背了它的目的。
+            \n
+            \n如果你必须使用它，先试试N=2，看看是否能解决你的问题。强烈建议不要在这里使用超过4个连接。</string>
     <string name="backup">备份</string>
     <string name="backup_groups_and_configurations">分组和配置</string>
     <string name="backup_import">导入</string>
@@ -422,8 +411,8 @@
     <string name="snell_obfs_mode">Obfs 模式</string>
     <string name="snell_obfs_host">Obfs 主机</string>
     <plurals name="config_lines">
-        <item quantity="other">%d 行</item>
-    </plurals>
+            <item quantity="other">%d 行</item>
+        </plurals>
     <string name="trust_user_certificates">信任在 Android 设置中安装的证书</string>
     <string name="trust_user_certificates_summary">用于订阅、规则资源和更新检查。代理连接和 Tailscale 遵循核心自身的规则。在 Android 设置中安装的证书颁发机构可以读取这些连接。</string>
     <string name="theme_dynamic">动态（Material You）</string>
@@ -1234,4 +1223,70 @@
     <string name="kcp_tti">mKCP TTI</string>
     <string name="proxy_port_in_use">端口 %1$d 被另一应用占用。请在 设置 &gt; %2$s &gt; %3$s 中更改。</string>
     <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
+    <plurals name="group_profiles">
+            <item quantity="other">%d 个配置</item>
+        </plurals>
+    <string name="ws_max_early_data">最大前置数据量</string>
+    <string name="route_assets_auto">每周更新</string>
+    <string name="route_assets_auto_summary">连接 Wi-Fi 时，通过 NekoBox 的 VPN 获取最新的 GeoIP 和 GeoSite 文件。新文件将在下次连接时生效。已导入的文件会保留。</string>
+    <string name="rule_set_version_unknown">未知</string>
+    <string name="rule_set_open_failed">无法打开所选文件</string>
+    <plurals name="split_tunneling_only">
+            <item quantity="other">仅 %d 个应用使用 VPN</item>
+        </plurals>
+    <plurals name="split_tunneling_skip">
+            <item quantity="other">%d 个应用绕过 VPN</item>
+        </plurals>
+    <string name="vpn_error">%s</string>
+    <string name="scan_image_failed">无法读取所选图片</string>
+    <plurals name="remove_profiles">
+            <item quantity="other">要删除 %d 个配置吗？</item>
+        </plurals>
+    <plurals name="import_preview_duplicates">
+            <item quantity="other">已取消选择 %d 个重复项</item>
+        </plurals>
+    <plurals name="import_preview_import">
+            <item quantity="other">导入 %d 个配置</item>
+        </plurals>
+    <plurals name="routing_profile_rules">
+            <item quantity="other">%d 条规则</item>
+        </plurals>
+    <string name="sn_link">SN 链接</string>
+    <plurals name="tailcat_bulk_share">
+            <item quantity="other">此列表包含 %d 个 Tailcat 地址。任何获得这些地址的人都能连接到您的电脑。要分享吗？</item>
+        </plurals>
+    <plurals name="tailcat_restore_keys">
+            <item quantity="other">此备份包含 %d 个 Tailcat 配置的设备密钥。如果原设备仍在使用这些密钥，两台设备会反复导致对方断线。请为每个配置创建新密钥以避免此问题。</item>
+        </plurals>
+    <plurals name="auto_backup_keep">
+            <item quantity="other">保留最近 %d 份备份</item>
+        </plurals>
+    <string name="connections_reset">连接已重置</string>
+    <string name="backup_section_size">%1$s（%2$s）</string>
+    <plurals name="backup_groups">
+            <item quantity="other">%d 个分组</item>
+        </plurals>
+    <plurals name="route_words_downloaded">
+            <item quantity="other">%d 个已下载的列表</item>
+        </plurals>
+    <plurals name="route_words_ports">
+            <item quantity="other">端口 %s</item>
+        </plurals>
+    <plurals name="route_words_apps">
+            <item quantity="other">%d 个应用</item>
+        </plurals>
+    <plurals name="route_answer_doubts">
+            <item quantity="other">前面有 %d 条规则可能优先匹配，已在下方标出</item>
+        </plurals>
+    <string name="route_editor_sentence">%1$s → %2$s</string>
+    <string name="proxy_engine">代理内核</string>
+    <string name="proxy_engine_sing_box_summary">除非配置指定了其他内核，否则使用 sing-box。</string>
+    <string name="proxy_engine_automatic">自动</string>
+    <string name="proxy_engine_automatic_summary">Vision 默认使用 sing-box，指纹要求使用 Xray 时除外。其他兼容的 REALITY、VLESS 加密、XHTTP 和 gRPC 配置使用 Xray。</string>
+    <string name="proxy_engine_xray">优先使用 Xray</string>
+    <string name="proxy_engine_xray_summary">兼容的 VLESS、VMess 和 Trojan 配置使用 Xray。若 Xray 不支持相关设置，则使用 sing-box。</string>
+    <string name="proxy_engine_xray_only">仅使用 Xray</string>
+    <string name="proxy_engine_xray_only_summary">拒绝使用 Xray 不支持的 VLESS、VMess 和 Trojan 设置。其他协议仍使用 sing-box。</string>
+    <string name="xray_incompatible">%1$s 使用 sing-box：%2$s</string>
+    <string name="xray_required">仅使用 Xray：%1$s 无法使用当前设置连接。%2$s</string>
 </resources>

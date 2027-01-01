@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import xyz.nekobyte.nekobox.fmt.KryoConverters
+import xyz.nekobyte.nekobox.fmt.trojan.TrojanBean
 
 /**
  * Instrumented test proving the ProfileDatabase 8 -> 9 migration PRESERVES user data
@@ -194,6 +195,67 @@ class ProfileDatabaseMigrationTest {
             assertEquals("kept group", database.groupDao().getById(1)!!.name)
         } finally {
             database.close()
+        }
+    }
+
+    @Test
+    fun migrate18To19_preservesGroupsAndLeavesSelectionPolicyUnset() {
+        val subscription = KryoConverters.serialize(
+            SubscriptionBean().apply {
+                initializeDefaultValues()
+                link = "https://subscription.example/profiles"
+            },
+        )
+        helper.createDatabase(TEST_DB, 18).use { db ->
+            db.execSQL(
+                "INSERT INTO proxy_groups (id, userOrder, ungrouped, name, type, `order`, isSelector, frontProxy, landingProxy, autoSelect, subscription) " +
+                    "VALUES (4, 1, 1, NULL, 0, 0, 0, -1, -1, 0, NULL), (9, 2, 0, 'Work', 1, 2, 1, 6, 8, 1, ?)",
+                arrayOf<Any>(subscription),
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 19, true).use { db ->
+            db.query("SELECT id, userOrder, ungrouped, type, `order`, isSelector, frontProxy, landingProxy, autoSelect, name, subscription, selectionPolicy FROM proxy_groups ORDER BY id").use { cursor ->
+                assertEquals(2, cursor.count)
+                assertTrue(cursor.moveToFirst())
+                assertEquals(listOf(4L, 1L, 1L, 0L, 0L, 0L, -1L, -1L, 0L), (0..8).map { cursor.getLong(it) })
+                assertTrue(cursor.isNull(9) && cursor.isNull(10) && cursor.isNull(11))
+                assertTrue(cursor.moveToNext())
+                assertEquals(listOf(9L, 2L, 0L, 1L, 2L, 1L, 6L, 8L, 1L), (0..8).map { cursor.getLong(it) })
+                assertEquals("Work", cursor.getString(9))
+                assertArrayEquals(subscription, cursor.getBlob(10))
+                assertTrue(cursor.isNull(11))
+            }
+        }
+    }
+
+    @Test
+    fun migrate19To20_guardsNewProfileFieldsWithoutRewritingCredentials() {
+        val bean = TrojanBean().apply {
+            initializeDefaultValues()
+            password = "example-password"
+        }
+        val payload = KryoConverters.serialize(bean)
+        val policy = """{"backups":[],"countries":["DE"],"balance":false}"""
+        helper.createDatabase(TEST_DB, 19).use { db ->
+            db.execSQL(
+                "INSERT INTO proxy_groups (id, userOrder, ungrouped, type, `order`, isSelector, frontProxy, landingProxy, autoSelect, selectionPolicy) " +
+                    "VALUES (9, 1, 0, 0, 0, 1, -1, -1, 1, ?)",
+                arrayOf<Any>(policy),
+            )
+            db.execSQL(
+                "INSERT INTO proxy_entities (id, groupId, type, userOrder, tx, rx, status, ping, uuid, trojanBean) " +
+                    "VALUES (4, 9, ?, 1, 0, 0, 0, 0, 'test-uuid-19to20', ?)",
+                arrayOf<Any>(ProxyEntity.TYPE_TROJAN, payload),
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 20, true).use { db ->
+            assertEquals(20, db.version)
+            db.query("SELECT trojanBean, selectionPolicy FROM proxy_entities p JOIN proxy_groups g ON p.groupId = g.id WHERE p.id = 4").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertArrayEquals(payload, cursor.getBlob(0))
+                assertEquals(bean.password, KryoConverters.trojanDeserialize(cursor.getBlob(0))!!.password)
+                assertEquals(policy, cursor.getString(1))
+            }
         }
     }
 
